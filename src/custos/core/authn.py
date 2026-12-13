@@ -1,12 +1,12 @@
-"""Dashboard login stub and signed session cookies.
+"""Passwords and signed session cookies.
 
-This is the Day 3 stub. It signs a short-lived session token into an httpOnly cookie and
-returns a CSRF token, so the console can sign in as each role. The plan replaces the
-password scheme with Argon2id and adds CSRF enforcement on Days 9-10.
+Passwords use Argon2id from `argon2-cffi`, as `docs/TRD.md` requires. The stored value is
+the standard PHC string (`$argon2id$v=19$m=...$salt$hash`). The Day 3 stub used
+PBKDF2-HMAC-SHA256. `verify_password` still accepts those older rows, and
+`password_needs_rehash` lets the login replace them with an Argon2id hash.
 
-Passwords use PBKDF2-HMAC-SHA256 from the standard library. There is no new dependency,
-and no plaintext password is stored. The stored format is
-`pbkdf2_sha256$<iterations>$<salt hex>$<digest hex>`.
+The session cookie is signed and self-contained, and it carries the CSRF token that the
+console sends back on mutating requests.
 """
 
 from __future__ import annotations
@@ -20,20 +20,46 @@ import time
 import uuid
 from typing import Any
 
+from argon2 import PasswordHasher
+from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
+
 SESSION_COOKIE = "custos_session"
 SESSION_VERSION = "v1"
 PBKDF2_ITERATIONS = 240_000
 
+# Library defaults: Argon2id, m=64 MiB, t=3, p=4.
+_hasher = PasswordHasher()
+
 
 def hash_password(password: str) -> str:
+    return _hasher.hash(password)
+
+
+def hash_password_pbkdf2(password: str) -> str:
+    """Legacy Day 3 format `pbkdf2_sha256$<iterations>$<salt>$<digest>`.
+
+    Use it only for old rows and their tests. New passwords go through `hash_password`.
+    """
     salt = secrets.token_bytes(16)
     digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, PBKDF2_ITERATIONS)
     return f"pbkdf2_sha256${PBKDF2_ITERATIONS}${salt.hex()}${digest.hex()}"
 
 
-def verify_password(password: str, stored: str | None) -> bool:
-    if not stored:
+def password_needs_rehash(stored: str | None) -> bool:
+    """True for a PBKDF2 row or an Argon2id hash with weaker parameters."""
+    if not stored or not stored.startswith("$argon2"):
+        return True
+    return _hasher.check_needs_rehash(stored)
+
+
+def _verify_argon2(password: str, stored: str) -> bool:
+    try:
+        return _hasher.verify(stored, password)
+    except (VerifyMismatchError, VerificationError, InvalidHashError):
         return False
+
+
+def _verify_pbkdf2(password: str, stored: str) -> bool:
     try:
         scheme, iterations, salt_hex, digest_hex = stored.split("$")
         if scheme != "pbkdf2_sha256":
@@ -47,6 +73,14 @@ def verify_password(password: str, stored: str | None) -> bool:
     except ValueError:
         return False
     return hmac.compare_digest(digest.hex(), digest_hex)
+
+
+def verify_password(password: str, stored: str | None) -> bool:
+    if not stored:
+        return False
+    if stored.startswith("$argon2"):
+        return _verify_argon2(password, stored)
+    return _verify_pbkdf2(password, stored)
 
 
 def _b64encode(raw: bytes) -> str:

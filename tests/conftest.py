@@ -57,6 +57,8 @@ def settings(tmp_path: Path) -> Settings:
         admin_token=SecretStr(ADMIN_TOKEN),
         log_level="CRITICAL",
         env="dev",
+        # The older /admin routes and their tests still use the shared token.
+        allow_legacy_admin_token=True,
         config_dir=CONFIGS,
         auto_create_schema=False,
     )

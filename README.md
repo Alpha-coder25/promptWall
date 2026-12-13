@@ -40,6 +40,8 @@ change to the core.
 | Action gate, effective authority and idempotent decisions | **Built** | `core/gate.py`, `core/authority.py` |
 | Signed single-use authorizations | **Built** | `core/authorizations.py`, `api/routes_tools.py` |
 | Exception approvals | **Built** | `core/approvals.py`, `api/routes_approvals.py` |
+| Separation of duties | **Built** | `core/separation.py` |
+| Argon2id login, bootstrap, legacy token switch | **Built** | `core/authn.py`, `bootstrap.py`, `core/config.py` |
 | Quarantine, alerts and webhooks | **New** | planned |
 | Business rules engine and domain packs | **New** | planned |
 | Tool-server registry, definition pinning and scanning | **New** | planned |
@@ -82,6 +84,7 @@ export ADMIN_TOKEN="local-admin-token"
 
 alembic upgrade head
 python -m custos.seed          # demo users (one per role) and two agents
+python -m custos.bootstrap --email you@example.com   # first Org Admin, once
 uvicorn custos.main:app --reload
 ```
 

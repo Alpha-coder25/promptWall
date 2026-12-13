@@ -6,8 +6,9 @@ There are three separate scopes:
 - agent keys (`cst_agent_...`) for the gate,
 - dashboard sessions (signed cookie) for `/auth` and `/admin`.
 
-The legacy shared admin token stays on the existing admin routes until the real login
-lands on Day 10. New routes use `require_role(...)`.
+The legacy shared admin token (`ADMIN_TOKEN`) stays on the older `/admin` routes. It is
+accepted only when `ENV=dev` and `ALLOW_LEGACY_ADMIN_TOKEN=true`. New routes use
+`require_role(...)`.
 """
 
 from __future__ import annotations
@@ -123,8 +124,11 @@ async def require_project(request: Request) -> ProjectContext:
 
 
 async def require_admin(request: Request) -> None:
-    token = _bearer_token(request)
+    """Legacy shared-token gate. Off unless dev mode opts in."""
     settings = request.app.state.settings
+    if not settings.legacy_admin_token_enabled:
+        raise AuthError("invalid credentials")
+    token = _bearer_token(request)
     if token is None or not _constant_time_equals(token, settings.admin_token.get_secret_value()):
         raise AuthError("invalid credentials")
 

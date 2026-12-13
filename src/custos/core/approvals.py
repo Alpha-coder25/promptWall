@@ -21,6 +21,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from custos.core.authorizations import issue_authorization
+from custos.core.separation import check_approval_decider
 from custos.storage.models import Approval, ToolAuthorization
 from custos.storage.repositories import (
     create_approval,
@@ -48,10 +49,6 @@ class ApprovalExpired(RuntimeError):
 
 class ApprovalHashMismatch(RuntimeError):
     """The decision does not name the arguments that were held."""
-
-
-class ApprovalSelfDecision(RuntimeError):
-    """The requesting user tried to decide their own request."""
 
 
 def _is_expired(expires_at: datetime, now: datetime) -> bool:
@@ -122,8 +119,7 @@ async def decide_approval(
         approval.status = "expired"
         await session.commit()
         raise ApprovalExpired("this approval has expired")
-    if approval.requested_by is not None and approval.requested_by == decider_id:
-        raise ApprovalSelfDecision("the requester cannot decide their own request")
+    check_approval_decider(requested_by=approval.requested_by, decider_id=decider_id)
     if approval.args_hash != args_hash:
         raise ApprovalHashMismatch("the arguments do not match the held call")
 
@@ -180,7 +176,6 @@ __all__ = [
     "ApprovalHashMismatch",
     "ApprovalNotPending",
     "ApprovalNotFound",
-    "ApprovalSelfDecision",
     "approval_out",
     "create_request",
     "decide_approval",

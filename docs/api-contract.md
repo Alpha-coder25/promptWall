@@ -21,8 +21,9 @@ and the session cookie is `custos_session`; the sanitizer placeholder is
 | Item | Rule |
 | --- | --- |
 | Base path | `/` for the proxy and health, `/admin` for management, `/v1` for gate and tools |
-| Auth, built | `Authorization: Bearer <project key>` for `/v1/chat/completions`; `Authorization: Bearer <ADMIN_TOKEN>` for `/admin` |
-| Auth, proposed | httpOnly session cookie from `/auth/login`; `require_role(...)` on every admin route |
+| Auth, built | `Authorization: Bearer <project key>` for `/v1/chat/completions`. The older `/admin` routes take `Authorization: Bearer <ADMIN_TOKEN>`, and only in dev with `ALLOW_LEGACY_ADMIN_TOKEN=true` (Day 9) |
+| Auth, built for agents and approvals | httpOnly session cookie from `/auth/login`; `require_role(...)` on the agent and approval routes |
+| Auth, proposed | `require_role(...)` on every admin route, and CSRF enforcement on mutating requests (Day 10) |
 | Role values | Lowercase snake_case on the wire: `viewer`, `analyst`, `approver`, `policy_admin`, `org_admin`. The console displays title case |
 | Content type | `application/json`; policy updates carry YAML in a JSON string |
 | Error body | `{"error": {"message": string, "type": string, "code": string}}` |
@@ -224,8 +225,8 @@ recorded on the tool call. `args_hash` must match the stored hash (409 `conflict
 expired approval returns 410; the Org Admin role cannot approve (403). Idempotency:
 required on decide; a repeat returns the first result and the same exception token.
 
-Status: **built on Day 7** in `core/approvals.py` and `api/routes_approvals.py`. One
-pending approval exists per `tool_call_id`, so a repeat of the gate key returns the same
+Status: **built on Day 7, separation of duties on Day 8** in `core/approvals.py` and
+`api/routes_approvals.py`. One pending approval exists per `tool_call_id`, so a repeat of the gate key returns the same
 request. An approval writes `approved`, `decider_id`, `decided_at` and the comment, and
 returns `exception_authorization: {token, kind: "exception", expires_at}`. The token is
 signed with the same key and binds the approval, the tool call and the argument hash. It
@@ -276,6 +277,12 @@ create and patch.
 Errors: 422 `rule_invalid` with a list of `{rule_id, field, code}`. Activation by the
 author returns 409 unless the logged rule-activation exception applies. Idempotency: required on
 create and activate.
+
+The activation check is ready and owned by Backend A: `core.separation.check_rule_activation(
+author_id, activator_id, single_admin_exception=False)` raises
+`SeparationOfDutiesBreach` with reason `self_activation`, or logs
+`separation_bootstrap_exception` when the caller asks for the one-admin demo path. Backend B
+calls it in `POST /admin/rules/{version}/activate`. The route itself stays proposed.
 
 ## 10. Tool servers and definitions (proposed)
 

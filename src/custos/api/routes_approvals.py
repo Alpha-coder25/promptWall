@@ -27,12 +27,12 @@ from custos.core.approvals import (
     ApprovalHashMismatch,
     ApprovalNotFound,
     ApprovalNotPending,
-    ApprovalSelfDecision,
     decide_approval,
 )
 from custos.core.authorizations import authorization_key
 from custos.core.gate import canonical_json
 from custos.core.rbac import APPROVER_ROLES, VIEW_ROLES
+from custos.core.separation import SeparationOfDutiesBreach
 from custos.storage.repositories import (
     find_idempotency_key,
     get_tool_calls,
@@ -181,7 +181,7 @@ async def decide_approval_endpoint(
         return error_response(404, "Approval not found.", "not_found", "invalid_request_error")
     except ApprovalExpired:
         return error_response(410, "This approval has expired.", "expired", "invalid_request_error")
-    except (ApprovalNotPending, ApprovalHashMismatch, ApprovalSelfDecision) as exc:
+    except (ApprovalNotPending, ApprovalHashMismatch, SeparationOfDutiesBreach) as exc:
         return error_response(409, str(exc), "conflict", "invalid_request_error")
 
     async with db.session() as session:

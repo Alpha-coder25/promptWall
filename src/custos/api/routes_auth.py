@@ -1,7 +1,8 @@
-"""Dashboard auth: the Day 3 login stub.
+"""Dashboard auth.
 
-`POST /auth/login` sets an httpOnly session cookie and returns a CSRF token. CSRF
-enforcement on mutating requests and Argon2id passwords land on Days 9-10.
+`POST /auth/login` sets an httpOnly session cookie and returns a CSRF token. Passwords
+are Argon2id. A row with an older PBKDF2 hash is replaced at the next successful login.
+CSRF enforcement on mutating requests lands on Day 10.
 """
 
 from __future__ import annotations
@@ -14,7 +15,14 @@ from fastapi.responses import JSONResponse
 from custos.api.auth import current_user, session_key
 from custos.api.helpers import error_response
 from custos.api.schemas import LoginRequest
-from custos.core.authn import SESSION_COOKIE, issue_session, read_session, verify_password
+from custos.core.authn import (
+    SESSION_COOKIE,
+    hash_password,
+    issue_session,
+    password_needs_rehash,
+    read_session,
+    verify_password,
+)
 from custos.core.config import Settings
 from custos.storage.repositories import get_admin_user, get_admin_user_by_email
 
@@ -61,6 +69,9 @@ async def login(payload: LoginRequest, request: Request) -> JSONResponse:
             return error_response(
                 403, "This account cannot sign in.", "forbidden_role", "permission_error"
             )
+        if password_needs_rehash(user.password_hash):
+            user.password_hash = hash_password(payload.password)
+            await session.commit()
         body = user_out(user)
         user_id = user.id
 

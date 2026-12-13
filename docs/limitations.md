@@ -10,10 +10,14 @@ limits. Do not describe any item here as protected, complete or guaranteed.
   request a tool call and the application can run it without calling the gate.
 - **Connectors, approvals and quarantine.** No connector broker, no approval rows and no
   agent quarantine route yet.
-- **Real login.** The Day 3 login stub signs a session cookie with PBKDF2 passwords, and
-  `require_role(...)` guards the new agent routes. CSRF is not enforced, Argon2id and the
-  full role matrix on the older admin routes are not in place, and those routes still use
-  the shared `ADMIN_TOKEN`.
+- **Real login, partly built.** Passwords are Argon2id (`argon2-cffi`) from Day 9, and
+  older PBKDF2 rows are replaced at the next sign-in. `python -m custos.bootstrap` creates
+  the first project and Org Admin once. CSRF is still not enforced, and the full role
+  matrix on the older admin routes lands on Day 10. Those older routes still use the shared
+  `ADMIN_TOKEN`, and only in dev with `ALLOW_LEGACY_ADMIN_TOKEN=true`.
+- **The bootstrap command needs migrated tables.** It refuses to run when an active user
+  exists. Run `alembic upgrade head` first, and do not run it against a database that
+  already has users.
 - **Alerts and webhooks.** No alert table, route or delivery.
 - **Tool-server registry, pinning and scanning.** The tables exist and the gate compares
   a registered definition with its pinned hash, but there is no outbound fetch, no SSRF
@@ -113,6 +117,12 @@ These apply once the new features exist. They must be repeated beside the matchi
   someone tries to decide it.
 - **An approval does not replay the held call.** The exception token lets the connector
   run the action; the agent must call the gate again for a new decision.
+- **Self-approval is checked only when a platform user requested.** The gate creates its
+  approvals with no platform requester, because the caller is an agent. The check in
+  `core/separation.py` applies to approvals that name a user.
+- **The rule-activation check has no route yet.** `core.separation.check_rule_activation`
+  is tested and ready, but `POST /admin/rules/{version}/activate` belongs to Backend B
+  and is still proposed.
 - **Bypass is detected, not prevented.** A connector that skips the consume call can act;
   the platform raises an alert afterwards.
 - **No output inspection.** Model responses are not checked for secrets, canaries, PII or
@@ -134,7 +144,8 @@ These apply once the new features exist. They must be repeated beside the matchi
 - **Environment-scoped roles are deferred.** A project role covers every environment until
   F4 adds environment labels. Rules and agent grants still limit individual actions.
 - **Legacy admin rows cannot log in.** The role migration maps them to `disabled` because
-  they have no password. A new Org Admin must be created through the bootstrap command.
+  they have no password. A new Org Admin must be created through the bootstrap command
+  (`python -m custos.bootstrap --email ...`).
 
 ## 6. Claims we do not make
 

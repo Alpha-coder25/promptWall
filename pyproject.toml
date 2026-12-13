@@ -25,6 +25,8 @@ dependencies = [
   "httpx==0.28.1",
   # Structured JSON logging
   "structlog==24.4.0",
+  # Argon2id password hashing
+  "argon2-cffi==23.1.0",
   # Policy files
   "PyYAML==6.0.2",
 ]

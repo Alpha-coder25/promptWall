@@ -1,6 +1,6 @@
 # Implementation status
 
-Verified by reading the source on **13 December 2026** (end of Day 7). This file is the source of truth
+Verified by reading the source on **13 December 2026** (end of Day 9). This file is the source of truth
 for what exists today. The Status column has exactly three values:
 
 - **Built** — the code that implements it was opened and read.
@@ -15,7 +15,7 @@ can extend rather than duplicate.
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Test suite | `.venv/Scripts/python.exe -m pytest -q` | **214 passed in 120.08s** on 13 December 2026 |
+| Test suite | `.venv/Scripts/python.exe -m pytest -q` | **231 passed in 117.76s** on 13 December 2026 |
 | Lint and types | `ruff check .` and `mypy` | Both clean on 13 December 2026 |
 | Frontend typecheck | not run in this task (documentation only) | not run |
 
@@ -81,9 +81,9 @@ The suite ran against SQLite on Python 3.13. No test count from an earlier run i
 
 | ID | Feature | Tier | Status | Evidence, or where it must be added |
 | --- | --- | --- | --- | --- |
-| F1 | Real login | M | **Extend** | Day 3 stub: `POST /auth/login`, `/auth/logout`, `/auth/me` set a signed httpOnly session cookie. Passwords use PBKDF2-HMAC-SHA256 (`core/authn.py`), not yet Argon2id. CSRF token is returned but not enforced. `core/rbac.py` has the five roles. Days 9-10 add Argon2id, CSRF enforcement and the bootstrap CLI. |
-| F2 | Role permission matrix | M | **Extend** | `api/auth.py::require_role(*roles)` guards the new agent routes. The older `/admin` routes still use the shared `ADMIN_TOKEN`. Full role-by-endpoint matrix lands on Day 10. |
-| F3 | Separation of duties | M | Extend | Deciding an approval refuses the requester on the same row (409), and only the Approver role decides. Rule activation has no author check until Day 8. |
+| F1 | Real login | M | **Built**, extend | `POST /auth/login`, `/auth/logout`, `/auth/me` set a signed httpOnly session cookie. Passwords are Argon2id via `argon2-cffi` (`core/authn.py`); a Day 3 PBKDF2 row still verifies and is replaced by an Argon2id hash at the next sign-in. `python -m custos.bootstrap` creates the first project and Org Admin and refuses a second run (`bootstrap.py`). The CSRF token is returned but not enforced until Day 10. |
+| F2 | Role permission matrix | M | **Extend** | `api/auth.py::require_role(*roles)` guards the agent and approval routes. The older `/admin` routes use the shared `ADMIN_TOKEN`, accepted only when `ENV=dev` and `ALLOW_LEGACY_ADMIN_TOKEN=true` (default false). Full role-by-endpoint matrix and CSRF enforcement land on Day 10. |
+| F3 | Separation of duties | M | **Built**, extend | `core/separation.py` holds the two checks from `docs/TRD.md` §7. `check_approval_decider` runs in `core/approvals.py::decide_approval`, so the requester gets 409 and only the Approver role decides (`core.rbac.APPROVER_ROLES`). `check_rule_activation` refuses the author and logs `separation_bootstrap_exception` for the one-admin demo path. Tests in `tests/security/test_separation_of_duties.py`. Extend when Backend B's rules activation route calls the check. |
 | F4 | Tenants and environments | S | Extend | `projects` isolates tenants; there is no environment label or scoping. |
 
 ## G. Alerts and audit
@@ -137,7 +137,7 @@ seam; `API_BASE_URL` and `IS_LIVE` exist but no function calls the network yet.
 | Provider | One OpenAI-compatible adapter with a circuit breaker. | `providers/openai_compat.py` |
 | Taxonomy | Six categories mapped to ATLAS/OWASP/NIST labels. | `configs/taxonomy/atlas_owasp_nist_map.yaml` |
 | Frontend | 13 routed screens plus NotFound, fixture data, Vercel config with security headers. | `frontend/src/App.tsx`, `frontend/vercel.json` |
-| Tests | 214 passing, including unit, evasion, security, integration, OpenAI SDK compatibility, contract and new API suites. | `tests/` |
+| Tests | 231 passing, including unit, evasion, security, integration, OpenAI SDK compatibility, contract and new API suites. | `tests/` |
 
 ## Endpoints the console expects but the backend lacks
 
