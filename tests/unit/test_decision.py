@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import pytest
 
-from promptwall.core.channels import Channel
-from promptwall.core.decision import Action, MessageVerdict, aggregate_action, decide_message
+from custos.core.channels import Channel
+from custos.core.decision import Action, MessageVerdict, aggregate_action, decide_message
 
 
 def _decide(mode: str, channel: Channel, score: float, has_spans: bool) -> Action:
@@ -68,6 +68,6 @@ def test_aggregate_all_allow() -> None:
 
 @pytest.mark.parametrize("mode", ["strict", "balanced", "lenient"])
 def test_quiet_content_is_allowed_in_every_mode(mode: str) -> None:
-    from promptwall.core.scoring import risk
+    from custos.core.scoring import risk
 
     assert _decide(mode, Channel.USER, risk(0.0), False) is Action.ALLOW

@@ -146,7 +146,7 @@ export default function EventsPage() {
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `promptwall-events-${new Date().toISOString().slice(0, 10)}.csv`;
+      link.download = `custos-events-${new Date().toISOString().slice(0, 10)}.csv`;
       link.click();
       URL.revokeObjectURL(url);
       toast({ title: `Exported ${all.items.length} events`, variant: "success" });

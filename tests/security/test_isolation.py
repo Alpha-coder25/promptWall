@@ -5,8 +5,8 @@ import uuid
 import httpx
 from sqlalchemy import select
 
-from promptwall.storage.models import RequestRecord
-from promptwall.storage.repositories import get_request, list_events
+from custos.storage.models import RequestRecord
+from custos.storage.repositories import get_request, list_events
 from tests.conftest import UPSTREAM_URL, Tenant, admin_headers, auth_headers, chat_payload
 
 COMPLETION = {

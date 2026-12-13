@@ -1,0 +1,151 @@
+# Implementation status
+
+Verified by reading the source on **13 December 2026** (end of Day 4). This file is the source of truth
+for what exists today. The Status column has exactly three values:
+
+- **Built** — the code that implements it was opened and read.
+- **Extend** — something useful exists, but it does not yet do what the feature needs.
+- **New** — no implementation exists.
+
+Tier: **M** (Must), **S** (Should), **X** (Stretch). Names marked "(proposed)" do not
+exist yet. Every "New" row cites where the nearest existing code lives, so a developer
+can extend rather than duplicate.
+
+## Test run
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Test suite | `.venv/Scripts/python.exe -m pytest -q` | **185 passed in 77.88s** on 13 December 2026 |
+| Lint and types | `ruff check .` and `mypy` | Both clean on 13 December 2026 |
+| Frontend typecheck | not run in this task (documentation only) | not run |
+
+The suite ran against SQLite on Python 3.13. No test count from an earlier run is quoted.
+
+## A. Gate and enforcement
+
+| ID | Feature | Tier | Status | Evidence, or where it must be added |
+| --- | --- | --- | --- | --- |
+| A1 | Agent registry | M | **Built** | `api/routes_agents.py`: create (key shown once), list and detail, scoped to the caller's project. Agent keys (`cst_agent_`) resolve in `storage/repositories.py::resolve_agent_key`; `api/auth.py::require_agent` returns 401 for an unknown or disabled key. |
+| A2 | Permission grants | M | **Built** | `PUT /admin/agents/{id}/permissions` supersedes the current grants and keeps history. `core/gate.py` reads the active grants on every gate call. |
+| A3 | Gate check API | M | **Built** | `POST /v1/gate/check` in `api/routes_gate.py`, authenticated by an agent key. `core/gate.py` decides and writes the `tool_calls` row in one transaction; a write failure returns 503. Default deny. No authorization token yet (Day 6) and no approval request yet (Day 7). |
+| A4 | Effective-authority check | M | **Built** | `core/authority.py` intersects agent grants, requester profile scopes and task scope. Tests in `tests/security/test_gate_authority.py` prove that an ungranted tool is denied, a high-role requester cannot widen the agent, and a narrow task scope blocks a granted tool. The tool-server and definition-hash checks still wait for Day 6. |
+| A5 | Signed single-use authorizations | M | New | No signing, nonce or consumption code anywhere under `src/`. |
+| A6 | Connector and credential broker | M | New | No `connectors/` package. Upstream credentials are process-wide in `core/config.py`. |
+| A7 | Exception approvals | M | New | No `approvals` table or route. The console has a fixture-only Approvals screen. |
+| A8 | Block, halt, quarantine | M | New | `sessions.status` has a `quarantined` value, but nothing sets it and it is not per agent. |
+| A9 | Bypass detection | S | New | No authorization records exist, so nothing can be matched or left unconsumed. |
+
+## B. Rules engine
+
+| ID | Feature | Tier | Status | Evidence, or where it must be added |
+| --- | --- | --- | --- | --- |
+| B1 | Business rules | M | Extend | `core/policy.py` validates YAML with `extra="forbid"` but allows only `mode`, `refusal_text`, `sanitize_placeholder`, `thresholds`, `version`. No conditions or actions. |
+| B2 | Validation and versioning | M | Extend | `policies` table has `version`, `active`, `created_by`; `storage/repositories.py::set_policy` creates a new active version. Validation is Pydantic-only. |
+| B3 | Dry-run and simulate | X | New | No simulation path. |
+| B4 | Rollback | X | Extend | Policies carry an `active` flag, but no endpoint can reactivate an older row. |
+| B5 | Domain rule packs | S | New | No `packs/` directory. |
+| B6 | Runtime rule monitoring | S (counters), X (sequences) | New | `sessions` table exists in `models.py` but is unused; no repository or route references it. |
+
+## C. Content threats
+
+| ID | Feature | Tier | Status | Evidence |
+| --- | --- | --- | --- | --- |
+| C1 | Reversible normalization | M | **Built** | `detection/normalize.py`: zero-width, variation selector, Unicode tags, NFKC, Cyrillic/Greek homoglyph folding, base64/hex decoded views, offset map. |
+| C2 | Heuristic detection | M | **Built**, extend | `detection/heuristics.py`: six categories, 21 signals, English-only. Extend with tool-metadata signals. |
+| C3 | Provenance and channels | M | **Built**, extend | `core/channels.py`: five channels; labels may lower trust, never raise it. No `tool_metadata` channel. |
+| C4 | Sanitize or isolate | M | **Built** | `detection/sanitizer.py` plus `_forwardable` in `core/pipeline.py` (external no-span content is replaced wholesale). |
+| C5 | Untrusted-context rule | M | New | `core/pipeline.py` computes verdicts but exposes no context flag and the proxy has no gate to read one. |
+| C6 | Scoring and modes | M | **Built** | `core/scoring.py`: sigmoid score, PROVISIONAL weights, strict/balanced/lenient thresholds. |
+| C7 | LLM proxy | M | **Built** | `api/routes_proxy.py` and `providers/openai_compat.py`. OpenAI Chat Completions subset, non-streaming. |
+
+## D. Tool-layer integrity (MCP)
+
+| ID | Feature | Tier | Status | Evidence, or where it must be added |
+| --- | --- | --- | --- | --- |
+| D1 | Tool-server registry and allowlist | M | New | No `tool_servers` table; no outbound fetch of tool lists; no `core/netguard.py`. |
+| D2 | Definition scan | S | New | `detection/*` can scan text, but nothing feeds tool definitions into it and there is no `tool_metadata` channel. |
+| D3 | Definition pinning | M | New | No `tool_definitions` table and no hashing of tool schemas. |
+| D4 | Namespacing | S | New | No registry to namespace. |
+| D5 | Cross-server flow rules | S | New | No session state or `forbid_flow` rule type. |
+| D6 | Per-server scoped credentials | M | New | Credentials are process-wide (`UPSTREAM_API_KEY`), not per server. |
+
+## E. Transport and exposure
+
+| ID | Feature | Tier | Status | Evidence, or where it must be added |
+| --- | --- | --- | --- | --- |
+| E1 | Passive checks | S | New | No inspection of transport details in the proxy or gate. |
+| E2 | Secret redaction | S | Extend | `telemetry/logging.py` never logs message content, and detections store masked previews. No key/token redactor exists for other fields. |
+| E3 | Active posture scan | X | New | No scanner module or findings table. |
+
+## F. People and roles
+
+| ID | Feature | Tier | Status | Evidence, or where it must be added |
+| --- | --- | --- | --- | --- |
+| F1 | Real login | M | **Extend** | Day 3 stub: `POST /auth/login`, `/auth/logout`, `/auth/me` set a signed httpOnly session cookie. Passwords use PBKDF2-HMAC-SHA256 (`core/authn.py`), not yet Argon2id. CSRF token is returned but not enforced. `core/rbac.py` has the five roles. Days 9-10 add Argon2id, CSRF enforcement and the bootstrap CLI. |
+| F2 | Role permission matrix | M | **Extend** | `api/auth.py::require_role(*roles)` guards the new agent routes. The older `/admin` routes still use the shared `ADMIN_TOKEN`. Full role-by-endpoint matrix lands on Day 10. |
+| F3 | Separation of duties | M | New | No approvals and no rule-activation path, so nothing to separate. |
+| F4 | Tenants and environments | S | Extend | `projects` isolates tenants; there is no environment label or scoping. |
+
+## G. Alerts and audit
+
+| ID | Feature | Tier | Status | Evidence, or where it must be added |
+| --- | --- | --- | --- | --- |
+| G1 | Alert engine | M | New | No `alerts` table, route or webhook. The console Alerts screen is fixture-only. |
+| G2 | Transactional audit log | M | **Built**, extend | `core/pipeline.py::_persist` writes request, messages, detections and decision in one transaction. Gate decisions are not recorded because the gate does not exist. |
+| G3 | Hash-chained audit | S | New | No previous-hash or row-hash columns in `storage/models.py`. |
+| G4 | Taxonomy mapping | M | **Built**, extend | `configs/taxonomy/atlas_owasp_nist_map.yaml` seeded into `taxonomy_map` at startup by `detection/taxonomy.py`. No OWASP MCP categories. |
+| G5 | Export | S | Extend | The Events page exports CSV in the browser from fixtures (`frontend/src/pages/Events.tsx`). There is no backend export endpoint. |
+
+## H. Dashboard (React console)
+
+Every screen runs on labelled fixture data. `frontend/src/lib/api.ts` defines the data
+seam; `API_BASE_URL` and `IS_LIVE` exist but no function calls the network yet.
+
+| ID | Screen | Tier | Status | Evidence |
+| --- | --- | --- | --- | --- |
+| H1 | Overview | M | Extend (fixture) | `frontend/src/pages/Overview.tsx` |
+| H2 | Agents | M | New | No page or route. The backend endpoints exist since Day 3. |
+| H3 | Tools and servers | M | New | No page or route |
+| H4 | Approvals | M | Extend (fixture) | `frontend/src/pages/Approvals.tsx`; local decisions only |
+| H5 | Rules | M | Extend (fixture) | `frontend/src/pages/Policies.tsx`; edits stay in memory |
+| H6 | Alerts | M | Extend (fixture) | `frontend/src/pages/Alerts.tsx` |
+| H7 | Events and investigation | S | Extend (fixture) | `frontend/src/pages/Events.tsx`, `EventDetail.tsx` |
+| H8 | Users and roles | M | New | No page or route |
+| H9 | Transport findings | X | New | Not started; planned as a list inside H3 |
+| H10 | Other existing screens | Keep or trim | Extend | Sessions and Evaluation exist and are **still in the sidebar** (`frontend/src/components/layout.tsx`), contrary to the target. Keys, Projects, Settings exist. |
+
+## I. Adaptability and demonstration
+
+| ID | Feature | Tier | Status | Evidence, or where it must be added |
+| --- | --- | --- | --- | --- |
+| I1 | Custom connectors | S | New | No connector interface or docs beyond this documentation set. |
+| I2 | Agent-side SDK | S | New | No `sdk/` package. |
+| I3 | Attack demo scripts | M | New | `demo/week1_smoke.py` demonstrates the Week 1 proxy only (allow, sanitize, block). No gate scenarios. |
+| I4 | Two scenario packs | S | New | Depends on B5 and connectors. |
+
+## Existing repository facts (verified)
+
+| Area | Verified fact | File |
+| --- | --- | --- |
+| Product stage | A prompt-injection proxy only. No agent registry, gate, approvals or alerts. | `README.md`, `src/custos/main.py` |
+| Request pipeline | Normalize → detect → score → decide → persist, all before forwarding or refusing. | `core/pipeline.py` |
+| Audit transaction | Request, messages, detections and decision commit together. On commit failure: `fail_mode=closed` returns 503; `fail_mode=open` forwards and marks `uninspected`. | `core/pipeline.py` |
+| Policy YAML | Four configurable fields; unknown fields rejected. | `core/policy.py`, `configs/default_policy.yaml` |
+| Tenancy | Projects with SHA-256-hashed keys, issue, revoke, isolation tests. | `api/auth.py`, `tests/security/test_isolation.py` |
+| Admin auth | Dashboard login stub sets a signed session cookie; older `/admin` routes still use one shared `ADMIN_TOKEN`. | `api/auth.py`, `api/routes_auth.py` |
+| Proxy | OpenAI Chat Completions subset; `stream: true` returns 400 `unsupported_feature`. Text parts only. | `api/routes_proxy.py`, `api/schemas.py` |
+| Provider | One OpenAI-compatible adapter with a circuit breaker. | `providers/openai_compat.py` |
+| Taxonomy | Six categories mapped to ATLAS/OWASP/NIST labels. | `configs/taxonomy/atlas_owasp_nist_map.yaml` |
+| Frontend | 13 routed screens plus NotFound, fixture data, Vercel config with security headers. | `frontend/src/App.tsx`, `frontend/vercel.json` |
+| Tests | 185 passing, including unit, evasion, security, integration, OpenAI SDK compatibility, contract and new API suites. | `tests/` |
+
+## Endpoints the console expects but the backend lacks
+
+Current surface on Day 3: `POST /v1/chat/completions`, `GET /healthz`, `POST /auth/login`,
+`POST /auth/logout`, `GET /auth/me`, `GET|POST /admin/agents`,
+`GET /admin/agents/{id}`, `PUT /admin/agents/{id}/permissions`, `POST /admin/projects`,
+`POST /admin/projects/{id}/keys`, `DELETE /admin/keys/{id}`,
+`PUT /admin/projects/{id}/policy`, `GET /admin/events`.
+
+Still missing: a project list, a key list, a policy `GET`, event detail, sessions,
+approvals, alerts, cursor pagination and every gate and tool route.

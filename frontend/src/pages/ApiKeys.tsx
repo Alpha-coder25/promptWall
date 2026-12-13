@@ -37,7 +37,7 @@ const SNIPPETS = {
 
 client = OpenAI(
     base_url="https://YOUR_GATEWAY/v1",
-    api_key="pw_live_...",  # PromptWall project key
+    api_key="pw_live_...",  # Custos project key
 )
 
 response = client.chat.completions.create(
@@ -48,7 +48,7 @@ response = client.chat.completions.create(
 
 const client = new OpenAI({
   baseURL: "https://YOUR_GATEWAY/v1",
-  apiKey: "pw_live_...", // PromptWall project key
+  apiKey: "pw_live_...", // Custos project key
 });
 
 const response = await client.chat.completions.create({
@@ -141,7 +141,7 @@ export default function ApiKeysPage() {
       <PageHeader
         eyebrow={<><KeyRound className="h-3 w-3" /> Credentials</>}
         title="API Keys"
-        description={`Project keys for ${project?.name ?? "this project"}. These authenticate applications to PromptWall — they are not upstream provider credentials.`}
+        description={`Project keys for ${project?.name ?? "this project"}. These authenticate applications to Custos — they are not upstream provider credentials.`}
         actions={
           <Button variant="primary" onClick={() => setCreateOpen(true)}>
             <Plus className="h-3.5 w-3.5" /> Generate key
@@ -152,7 +152,7 @@ export default function ApiKeysPage() {
       <div className="mb-4 flex items-start gap-2 rounded-md border border-info/20 bg-info/[0.05] px-3.5 py-2.5 text-xs leading-relaxed text-info/90">
         <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" />
         <span>
-          PromptWall stores only a SHA-256 hash of each key. A newly generated secret is displayed once.
+          Custos stores only a SHA-256 hash of each key. A newly generated secret is displayed once.
           Never put upstream provider keys in application code — keep them in the gateway environment.
         </span>
       </div>

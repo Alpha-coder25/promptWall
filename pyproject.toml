@@ -3,7 +3,7 @@ requires = ["hatchling==1.27.0"]
 build-backend = "hatchling.build"
 
 [project]
-name = "promptwall"
+name = "custos"
 version = "0.1.0"
 description = "Self-hosted LLM application security gateway (Week 1: detection core and audit trail)"
 readme = "README.md"
@@ -41,16 +41,16 @@ dev = [
 ]
 
 [project.scripts]
-promptwall = "promptwall.main:run"
+custos = "custos.main:run"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/promptwall"]
+packages = ["src/custos"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
-filterwarnings = ["error::DeprecationWarning:promptwall.*"]
+filterwarnings = ["error::DeprecationWarning:custos.*"]
 
 [tool.ruff]
 line-length = 100
@@ -63,7 +63,7 @@ ignore = ["B008"]
 
 [tool.mypy]
 python_version = "3.11"
-files = ["src/promptwall", "demo", "tests"]
+files = ["src/custos", "demo", "tests"]
 strict = true
 warn_unused_ignores = true
 disallow_untyped_decorators = false

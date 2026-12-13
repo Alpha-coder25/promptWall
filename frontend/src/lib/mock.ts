@@ -1,5 +1,5 @@
 /**
- * Deterministic fixture dataset for the PromptWall console.
+ * Deterministic fixture dataset for the Custos console.
  *
  * IMPORTANT: every value here is synthetic. The UI labels the environment as
  * "Fixture data" and the evaluation screen additionally labels its numbers as
@@ -271,9 +271,9 @@ function buildMessages(
   const redacted = content.replace(template.span, "[REDACTED]");
   const sanitized =
     decision === "sanitize"
-      ? content.replace(template.span, "[REMOVED BY PROMPTWALL]")
+      ? content.replace(template.span, "[REMOVED BY CUSTOS]")
       : decision === "block" && chance(0.5)
-        ? "[REMOVED BY PROMPTWALL]"
+        ? "[REMOVED BY CUSTOS]"
         : null;
 
   const messages: MessageInspection[] = [
@@ -531,7 +531,7 @@ function buildApprovals(): Approval[] {
       untrusted_context: true,
       policy_rule: "tools.delete_record = deny",
       signals: ["Denied tool", "Untrusted content in context"],
-      decided_by: "admin@promptwall.local",
+      decided_by: "admin@custos.local",
       decided_at: iso(NOW - 4.9 * HOUR),
       execution_status: "denied",
     },
@@ -550,7 +550,7 @@ function buildApprovals(): Approval[] {
       untrusted_context: false,
       policy_rule: "tools.search_docs = allow",
       signals: ["Read-only tool"],
-      decided_by: "admin@promptwall.local",
+      decided_by: "admin@custos.local",
       decided_at: iso(NOW - 8.9 * HOUR),
       execution_status: "executed",
     },
@@ -707,11 +707,11 @@ export const TOOL_POLICIES: { tool: string; action: ToolPolicyAction; note: stri
 ];
 
 function policyYaml(p: Project) {
-  return `# PromptWall project policy — ${p.name}
+  return `# Custos project policy — ${p.name}
 version: ${p.active_policy_version}
 mode: ${p.mode}
-refusal_text: "This request was blocked by PromptWall because it matched prompt-injection policy."
-sanitize_placeholder: "[REMOVED BY PROMPTWALL]"
+refusal_text: "This request was blocked by Custos because it matched prompt-injection policy."
+sanitize_placeholder: "[REMOVED BY CUSTOS]"
 thresholds:
   low: ${p.mode === "strict" ? 0.35 : p.mode === "balanced" ? 0.45 : 0.55}
   high: ${p.mode === "strict" ? 0.6 : p.mode === "balanced" ? 0.7 : 0.8}
@@ -729,10 +729,10 @@ export function buildPolicy(project: Project): Policy {
       low: project.mode === "strict" ? 0.35 : project.mode === "balanced" ? 0.45 : 0.55,
       high: project.mode === "strict" ? 0.6 : project.mode === "balanced" ? 0.7 : 0.8,
     },
-    refusal_text: "This request was blocked by PromptWall because it matched prompt-injection policy.",
-    sanitize_placeholder: "[REMOVED BY PROMPTWALL]",
+    refusal_text: "This request was blocked by Custos because it matched prompt-injection policy.",
+    sanitize_placeholder: "[REMOVED BY CUSTOS]",
     updated_at: iso(updated),
-    updated_by: "admin@promptwall.local",
+    updated_by: "admin@custos.local",
     active: true,
     yaml: policyYaml(project),
     history: Array.from({ length: Math.min(4, project.active_policy_version) }, (_, i) => {
@@ -740,7 +740,7 @@ export function buildPolicy(project: Project): Policy {
       return {
         version,
         created_at: iso(updated - i * 9 * DAY),
-        created_by: "admin@promptwall.local",
+        created_by: "admin@custos.local",
         mode: project.mode,
         active: i === 0,
       };
@@ -753,7 +753,7 @@ export function buildPolicy(project: Project): Policy {
 export const EVALUATION_RUNS: EvaluationRun[] = [
   {
     id: "eval_20261118_01",
-    dataset: "PromptWall injection suite",
+    dataset: "Custos injection suite",
     dataset_version: "v0.3.0-fixture",
     dataset_license: "CC BY 4.0 (fixture subset)",
     created_at: iso(NOW - 2 * DAY),
@@ -777,7 +777,7 @@ export const EVALUATION_RUNS: EvaluationRun[] = [
   },
   {
     id: "eval_20261111_01",
-    dataset: "PromptWall injection suite",
+    dataset: "Custos injection suite",
     dataset_version: "v0.2.0-fixture",
     dataset_license: "CC BY 4.0 (fixture subset)",
     created_at: iso(NOW - 9 * DAY),

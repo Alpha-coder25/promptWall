@@ -1,0 +1,2786 @@
+openapi: 3.0.3
+info:
+  title: Custos API
+  version: 1.1.0
+  description: |
+    Frozen Day 1 contract (8 December 2026), renamed to Custos in version 1.1.0.
+    Wire prefixes are `X-Custos-*` and the session cookie is `custos_session`. The prose contract is `docs/api-contract.md`;
+    this file is the machine-readable copy used by the frontend and by
+    `tests/contract/test_openapi_contract.py`.
+
+    Every operation carries two extensions:
+
+    - `x-custos-status`: `built` (exists in the repository today),
+      `proposed` (to be built), or `extend` (a built operation that gains fields).
+    - `x-custos-role`: the platform role required, or `none` for public and
+      credential-authenticated endpoints. `any` means any signed-in user and
+      `legacy_admin` marks a built operation that still uses the shared admin token.
+
+    Built admin operations authenticate with the shared admin token. Proposed admin
+    operations authenticate with the session cookie and are guarded by `require_role`.
+    A proposed operation on a path that also has a built operation is marked per
+    operation, not per path.
+  contact:
+    name: Custos
+servers:
+  - url: http://localhost:8000
+    description: Local development
+tags:
+  - name: proxy
+    description: Existing LLM proxy
+  - name: gate
+    description: Deterministic action gate
+  - name: tools
+    description: Connector-facing endpoints
+  - name: auth
+    description: Dashboard sessions
+  - name: agents
+    description: Agent registry and grants
+  - name: approvals
+    description: Exception approvals
+  - name: users
+    description: Project users and roles
+  - name: rules
+    description: Rule packs and versions
+  - name: tools-admin
+    description: Tool servers and definitions
+  - name: alerts
+    description: Alerts and acknowledgement
+  - name: events
+    description: Audit events, detail and export
+  - name: projects
+    description: Projects, keys and policy
+paths:
+  /healthz:
+    get:
+      tags: [proxy]
+      operationId: getHealth
+      summary: Liveness and database check
+      security: []
+      x-custos-status: built
+      x-custos-role: none
+      responses:
+        '200':
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        '503':
+          description: Database unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+
+  /v1/chat/completions:
+    post:
+      tags: [proxy]
+      operationId: createChatCompletion
+      summary: Inspect messages, then forward or refuse
+      description: >-
+        Non-streaming only. Headers `X-Custos-Request-Id`,
+        `X-Custos-Decision` and `X-Custos-Inspected` are set on every response.
+        A refusal is HTTP 200 with `finish_reason: content_filter`.
+      security:
+        - projectKey: []
+      x-custos-status: built
+      x-custos-role: none
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChatCompletionRequest'
+      responses:
+        '200':
+          description: Provider response or a Custos refusal
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatCompletionResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '502':
+          $ref: '#/components/responses/BadGateway'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+
+  /v1/gate/check:
+    post:
+      tags: [gate]
+      operationId: checkGate
+      summary: Decide a proposed action
+      description: Called by the agent or SDK before acting. Default deny. An allowed call
+        returns a signed single-use authorization; a held call returns an approval request.
+        `Idempotency-Key` is accepted; a repeat is decided again until Day 8.
+      security:
+        - agentKey: []
+      x-custos-status: built
+      x-custos-role: none
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GateCheckRequest'
+      responses:
+        '200':
+          description: Decision recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GateCheckResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+
+  /v1/tools/consume:
+    post:
+      tags: [tools]
+      operationId: consumeToolAuthorization
+      summary: Burn an authorization atomically
+      description: The authorization nonce is the idempotency key. A second consume is a
+        replay and is refused. The connector must call this before acting.
+      security:
+        - connectorKey: []
+      x-custos-status: proposed
+      x-custos-role: none
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ToolConsumeRequest'
+      responses:
+        '200':
+          description: Consumed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ToolConsumeResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '410':
+          $ref: '#/components/responses/Gone'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+
+  /v1/tools/report:
+    post:
+      tags: [tools]
+      operationId: reportToolExecution
+      summary: Report what the connector executed
+      description: An execution with no matching authorization raises a bypass alert.
+        `execution_id` is the idempotency key.
+      security:
+        - connectorKey: []
+      x-custos-status: proposed
+      x-custos-role: none
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ToolReportRequest'
+      responses:
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [recorded]
+                properties:
+                  recorded:
+                    type: boolean
+                    enum: [true]
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /auth/login:
+    post:
+      tags: [auth]
+      operationId: login
+      summary: Start a dashboard session
+      description: One generic message for bad credentials; no user enumeration. Sets the
+        httpOnly session cookie and returns a CSRF token.
+      security: []
+      x-custos-status: built
+      x-custos-role: none
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Signed in
+          headers:
+            Set-Cookie:
+              description: httpOnly, Secure, SameSite session cookie
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /auth/logout:
+    post:
+      tags: [auth]
+      operationId: logout
+      summary: End the session
+      security:
+        - sessionCookie: []
+      x-custos-status: built
+      x-custos-role: any
+      responses:
+        '200':
+          description: Signed out
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok:
+                    type: boolean
+                    enum: [true]
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /auth/me:
+    get:
+      tags: [auth]
+      operationId: getCurrentUser
+      summary: Current user and CSRF token
+      security:
+        - sessionCookie: []
+      x-custos-status: built
+      x-custos-role: any
+      responses:
+        '200':
+          description: Current user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /admin/projects:
+    get:
+      tags: [projects]
+      operationId: listProjects
+      summary: List projects
+      security:
+        - sessionCookie: []
+      x-custos-status: proposed
+      x-custos-role: viewer
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Projects in the caller's scope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [projects]
+      operationId: createProject
+      summary: Create a project and its first key
+      description: The project key is shown once and never again.
+      security:
+        - legacyAdminToken: []
+      x-custos-status: built
+      x-custos-role: legacy_admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectCreateRequest'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectCreated'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /admin/projects/{project_id}/keys:
+    post:
+      tags: [projects]
+      operationId: createProjectKey
+      summary: Create an additional project key
+      security:
+        - legacyAdminToken: []
+      x-custos-status: built
+      x-custos-role: legacy_admin
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectKeyCreateRequest'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectKeyCreated'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /admin/keys:
+    get:
+      tags: [projects]
+      operationId: listProjectKeys
+      summary: List keys without secrets
+      security:
+        - sessionCookie: []
+      x-custos-status: proposed
+      x-custos-role: policy_admin
+      parameters:
+        - $ref: '#/components/parameters/ProjectIdQuery'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Keys
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectKeyList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/keys/{key_id}:
+    delete:
+      tags: [projects]
+      operationId: revokeProjectKey
+      summary: Revoke a project key
+      security:
+        - legacyAdminToken: []
+      x-custos-status: built
+      x-custos-role: legacy_admin
+      parameters:
+        - $ref: '#/components/parameters/KeyId'
+      responses:
+        '200':
+          description: Revoked
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [revoked, id]
+                properties:
+                  revoked:
+                    type: boolean
+                  id:
+                    type: string
+                    format: uuid
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /admin/projects/{project_id}/policy:
+    get:
+      tags: [projects]
+      operationId: getProjectPolicy
+      summary: Current policy and version history
+      security:
+        - sessionCookie: []
+      x-custos-status: proposed
+      x-custos-role: viewer
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      responses:
+        '200':
+          description: Policy detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PolicyDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [projects]
+      operationId: updateProjectPolicy
+      summary: Create a new active policy version
+      description: Deactivates the previous version. YAML travels in a JSON string.
+      security:
+        - legacyAdminToken: []
+      x-custos-status: built
+      x-custos-role: legacy_admin
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PolicyUpdateRequest'
+      responses:
+        '200':
+          description: New version
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PolicyUpdateResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /admin/events:
+    get:
+      tags: [events]
+      operationId: listEvents
+      summary: List audit events
+      description: The built version accepts `limit` only, maximum 500, and returns no
+        cursor. The proposed extension adds filters and a cursor.
+      security:
+        - legacyAdminToken: []
+        - sessionCookie: []
+      x-custos-status: extend
+      x-custos-role: viewer
+      parameters:
+        - $ref: '#/components/parameters/ProjectIdQuery'
+        - name: decision
+          in: query
+          schema:
+            type: string
+            enum: [allow, sanitize, block]
+        - name: start
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: end
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: category
+          in: query
+          description: Proposed filter
+          schema:
+            type: string
+        - name: channel
+          in: query
+          description: Proposed filter
+          schema:
+            type: string
+        - name: severity
+          in: query
+          description: Proposed filter
+          schema:
+            type: string
+            enum: [low, medium, high, critical]
+        - name: q
+          in: query
+          description: Proposed hash or ID search; never raw content
+          schema:
+            type: string
+            maxLength: 200
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Events
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /admin/events/{event_id}:
+    get:
+      tags: [events]
+      operationId: getEvent
+      summary: Event detail
+      description: Raw message content is returned only when the project has
+        `store_raw_text` enabled; otherwise hashes and redacted text only.
+      security:
+        - sessionCookie: []
+      x-custos-status: proposed
+      x-custos-role: viewer
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      responses:
+        '200':
+          description: Event detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /admin/export:
+    get:
+      tags: [events]
+      operationId: exportEvents
+      summary: Export filtered events
+      security:
+        - sessionCookie: []
+      x-custos-status: proposed
+      x-custos-role: analyst
+      parameters:
+        - name: format
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [csv, json]
+        - $ref: '#/components/parameters/ProjectIdQuery'
+        - name: decision
+          in: query
+          schema:
+            type: string
+            enum: [allow, sanitize, block]
+        - name: start
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: end
+          in: query
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: File stream
+          content:
+            text/csv:
+              schema:
+                type: string
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Event'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/agents:
+    get:
+      tags: [agents]
+      operationId: listAgents
+      summary: List agents
+      security:
+        - sessionCookie: []
+      x-custos-status: built
+      x-custos-role: viewer
+      parameters:
+        - name: environment
+          in: query
+          schema:
+            type: string
+            maxLength: 30
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [active, quarantined, disabled]
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Agents
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [agents]
+      operationId: createAgent
+      summary: Register an agent
+      description: The agent key is returned once.
+      security:
+        - sessionCookie: []
+      x-custos-status: built
+      x-custos-role: policy_admin
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentCreateRequest'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentCreated'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/agents/{agent_id}:
+    get:
+      tags: [agents]
+      operationId: getAgent
+      summary: Agent detail with grants and recent decisions
+      security:
+        - sessionCookie: []
+      x-custos-status: built
+      x-custos-role: viewer
+      parameters:
+        - $ref: '#/components/parameters/AgentId'
+      responses:
+        '200':
+          description: Agent detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /admin/agents/{agent_id}/permissions:
+    put:
+      tags: [agents]
+      operationId: replaceAgentPermissions
+      summary: Replace an agent's grants
+      description: Inserts a new grant set and supersedes the previous one; history is
+        kept.
+      security:
+        - sessionCookie: []
+      x-custos-status: built
+      x-custos-role: policy_admin
+      parameters:
+        - $ref: '#/components/parameters/AgentId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentPermissionsUpdate'
+      responses:
+        '200':
+          description: New grants
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPermissions'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/agents/{agent_id}/quarantine:
+    post:
+      tags: [agents]
+      operationId: quarantineAgent
+      summary: Quarantine an agent
+      security:
+        - sessionCookie: []
+      x-custos-status: proposed
+      x-custos-role: approver
+      parameters:
+        - $ref: '#/components/parameters/AgentId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentStatusRequest'
+      responses:
+        '200':
+          description: Quarantined
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentStatusResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/agents/{agent_id}/release:
+    post:
+      tags: [agents]
+      operationId: releaseAgent
+      summary: Release a quarantined agent
+      security:
+        - sessionCookie: []
+      x-custos-status: proposed
+      x-custos-role: approver
+      parameters:
+        - $ref: '#/components/parameters/AgentId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentStatusRequest'
+      responses:
+        '200':
+          description: Released
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentStatusResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/approvals:
+    get:
+      tags: [approvals]
+      operationId: listApprovals
+      summary: List approval requests
+      security:
+        - sessionCookie: []
+      x-custos-status: proposed
+      x-custos-role: viewer
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending, approved, refused, expired]
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Approvals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/approvals/{approval_id}/decide:
+    post:
+      tags: [approvals]
+      operationId: decideApproval
+      summary: Approve or refuse an exception
+      description: The decider must differ from the requester when a platform user
+        requested; `args_hash` must match; an expired approval is 410; the Org Admin
+        cannot approve.
+      security:
+        - sessionCookie: []
+      x-custos-status: proposed
+      x-custos-role: approver
+      parameters:
+        - $ref: '#/components/parameters/ApprovalId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApprovalDecisionRequest'
+      responses:
+        '200':
+          description: Decided
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalDecisionResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '410':
+          $ref: '#/components/responses/Gone'
+
+  /admin/users:
+    get:
+      tags: [users]
+      operationId: listUsers
+      summary: List users in the caller's project
+      security:
+        - sessionCookie: []
+      x-custos-status: proposed
+      x-custos-role: org_admin
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Users
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [users]
+      operationId: createUser
+      summary: Create an active user
+      security:
+        - sessionCookie: []
+      x-custos-status: proposed
+      x-custos-role: org_admin
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserCreateRequest'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/users/{user_id}:
+    patch:
+      tags: [users]
+      operationId: updateUser
+      summary: Change a user's role or status
+      description: A user cannot change their own role or disable themselves; the last
+        active Org Admin cannot be demoted or disabled.
+      security:
+        - sessionCookie: []
+      x-custos-status: proposed
+      x-custos-role: org_admin
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserUpdateRequest'
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/rules:
+    get:
+      tags: [rules]
+      operationId: listRuleVersions
+      summary: List rule versions
+      security:
+        - sessionCookie: []
+      x-custos-status: proposed
+      x-custos-role: viewer
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Versions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuleVersionList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [rules]
+      operationId: createRuleVersion
+      summary: Validate and store a rule pack
+      security:
+        - sessionCookie: []
+      x-custos-status: proposed
+      x-custos-role: policy_admin
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RuleCreateRequest'
+      responses:
+        '201':
+          description: Stored, not yet active
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuleCreated'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+
+  /admin/rules/{version}:
+    get:
+      tags: [rules]
+      operationId: getRuleVersion
+      summary: One rule version
+      security:
+        - sessionCookie: []
+      x-custos-status: proposed
+      x-custos-role: viewer
+      parameters:
+        - $ref: '#/components/parameters/RuleVersion'
+      responses:
+        '200':
+          description: Version detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuleVersionDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /admin/rules/{version}/activate:
+    post:
+      tags: [rules]
+      operationId: activateRuleVersion
+      summary: Activate a stored version
+      description: The author cannot activate their own version; a logged exception
+        applies in the one-admin demo.
+      security:
+        - sessionCookie: []
+      x-custos-status: proposed
+      x-custos-role: policy_admin
+      parameters:
+        - $ref: '#/components/parameters/RuleVersion'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RuleActivateRequest'
+      responses:
+        '200':
+          description: Activated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [active_version]
+                properties:
+                  active_version:
+                    type: integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/packs:
+    get:
+      tags: [rules]
+      operationId: listPacks
+      summary: List shipped rule packs
+      security:
+        - sessionCookie: []
+      x-custos-status: proposed
+      x-custos-role: viewer
+      responses:
+        '200':
+          description: Packs
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [packs]
+                properties:
+                  packs:
+                    type: array
+                    items:
+                      type: object
+                      required: [name, description]
+                      properties:
+                        name:
+                          type: string
+                        description:
+                          type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/tool-servers:
+    get:
+      tags: [tools-admin]
+      operationId: listToolServers
+      summary: List registered tool servers
+      security:
+        - sessionCookie: []
+      x-custos-status: proposed
+      x-custos-role: viewer
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Servers
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ToolServerList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [tools-admin]
+      operationId: createToolServer
+      summary: Register a tool server
+      description: The URL passes the SSRF guard before storage.
+      security:
+        - sessionCookie: []
+      x-custos-status: proposed
+      x-custos-role: policy_admin
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ToolServerCreateRequest'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ToolServerResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/tool-servers/{server_id}/definitions:
+    get:
+      tags: [tools-admin]
+      operationId: listToolDefinitions
+      summary: Definitions and detected diffs for one server
+      security:
+        - sessionCookie: []
+      x-custos-status: proposed
+      x-custos-role: viewer
+      parameters:
+        - $ref: '#/components/parameters/ServerId'
+      responses:
+        '200':
+          description: Definitions and diffs
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ToolDefinitionsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+
+  /admin/tool-definitions/{definition_id}/approve:
+    post:
+      tags: [tools-admin]
+      operationId: approveToolDefinition
+      summary: Pin a definition
+      description: A mismatched hash is a 409; re-approval after a change uses the same
+        endpoint.
+      security:
+        - sessionCookie: []
+      x-custos-status: proposed
+      x-custos-role: approver
+      parameters:
+        - $ref: '#/components/parameters/DefinitionId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ToolDefinitionApproveRequest'
+      responses:
+        '200':
+          description: Pinned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ToolDefinitionResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/tool-findings:
+    get:
+      tags: [tools-admin]
+      operationId: listToolFindings
+      summary: List poisoning and shadowing findings
+      security:
+        - sessionCookie: []
+      x-custos-status: proposed
+      x-custos-role: viewer
+      parameters:
+        - name: severity
+          in: query
+          schema:
+            type: string
+            enum: [low, medium, high, critical]
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Findings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ToolFindingList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/alerts:
+    get:
+      tags: [alerts]
+      operationId: listAlerts
+      summary: List alerts
+      security:
+        - sessionCookie: []
+      x-custos-status: proposed
+      x-custos-role: viewer
+      parameters:
+        - name: severity
+          in: query
+          schema:
+            type: string
+            enum: [low, medium, high, critical]
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [open, acknowledged]
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Alerts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlertList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/alerts/{alert_id}/acknowledge:
+    post:
+      tags: [alerts]
+      operationId: acknowledgeAlert
+      summary: Acknowledge an alert
+      security:
+        - sessionCookie: []
+      x-custos-status: proposed
+      x-custos-role: analyst
+      parameters:
+        - $ref: '#/components/parameters/AlertId'
+      responses:
+        '200':
+          description: Acknowledged
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlertResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+components:
+  securitySchemes:
+    projectKey:
+      type: http
+      scheme: bearer
+      description: Project API key for the proxy
+    agentKey:
+      type: http
+      scheme: bearer
+      description: Agent key for the gate
+    connectorKey:
+      type: http
+      scheme: bearer
+      description: Narrow per-server connector credential; never forwarded downstream
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: custos_session
+      description: httpOnly session cookie from POST /auth/login
+    legacyAdminToken:
+      type: http
+      scheme: bearer
+      description: Shared ADMIN_TOKEN. Built today; removed after Day 10 once RBAC and
+        real login exist, and rejected outside a development configuration.
+
+  parameters:
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 500
+        default: 50
+    Cursor:
+      name: cursor
+      in: query
+      schema:
+        type: string
+        maxLength: 512
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 200
+    ProjectId:
+      name: project_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ProjectIdQuery:
+      name: project_id
+      in: query
+      schema:
+        type: string
+        format: uuid
+    KeyId:
+      name: key_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    EventId:
+      name: event_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    AgentId:
+      name: agent_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ApprovalId:
+      name: approval_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    UserId:
+      name: user_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    RuleVersion:
+      name: version
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+    ServerId:
+      name: server_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    DefinitionId:
+      name: definition_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    AlertId:
+      name: alert_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+  responses:
+    BadRequest:
+      description: Invalid request, policy, feature, size or rule payload
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unauthorized:
+      description: Missing, invalid, expired or revoked credentials
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: Authenticated but the role may not perform the action
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: Not found in this tenant
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Conflict:
+      description: Argument hash mismatch, already decided, replay or duplicate
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Gone:
+      description: Authorization or approval expired
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unprocessable:
+      description: Rule pack or matching rule failed validation
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    RateLimited:
+      description: Rate limit exceeded
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    BadGateway:
+      description: Upstream provider error or non-JSON response
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unavailable:
+      description: Inspection or storage unavailable; fail closed
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [message, type, code]
+          properties:
+            message:
+              type: string
+            type:
+              type: string
+              enum:
+                - invalid_request_error
+                - authentication_error
+                - permission_error
+                - not_found
+                - conflict
+                - rate_limit_error
+                - upstream_error
+                - upstream_unavailable
+                - gateway_error
+                - unsupported_feature
+                - inspection_unavailable
+                - internal_error
+            code:
+              type: string
+              enum:
+                - invalid_request
+                - invalid_policy
+                - unsupported_feature
+                - request_too_large
+                - invalid_api_key
+                - forbidden_role
+                - not_found
+                - conflict
+                - expired
+                - rule_invalid
+                - rate_limited
+                - internal_error
+                - upstream_error
+                - upstream_unavailable
+                - inspection_unavailable
+
+    Health:
+      type: object
+      required: [status, database, version]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded]
+        database:
+          type: string
+          enum: [ok, unavailable]
+        version:
+          type: string
+
+    ChatMessage:
+      type: object
+      required: [role]
+      properties:
+        role:
+          type: string
+          enum: [system, user, assistant, tool]
+        content:
+          oneOf:
+            - type: string
+            - type: array
+              items:
+                type: object
+        name:
+          type: string
+        x_custos:
+          type: object
+          description: Custos-only provenance label. Stripped before forwarding.
+          properties:
+            channel:
+              type: string
+              enum: [system, user, assistant, retrieved_document, tool_output]
+            source_id:
+              type: string
+              maxLength: 200
+
+    ChatCompletionRequest:
+      type: object
+      required: [model, messages]
+      properties:
+        model:
+          type: string
+        messages:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/ChatMessage'
+        temperature:
+          type: number
+        max_tokens:
+          type: integer
+        response_format:
+          type: object
+        tools:
+          type: array
+          items:
+            type: object
+        tool_choice:
+          oneOf:
+            - type: string
+            - type: object
+        stream:
+          type: boolean
+          description: Only false is accepted; true returns 400 unsupported_feature.
+
+    ChatCompletionResponse:
+      type: object
+      additionalProperties: true
+      description: OpenAI-compatible completion, or a Custos refusal with
+        finish_reason content_filter.
+
+    Project:
+      type: object
+      required:
+        - id
+        - name
+        - mode
+        - fail_mode
+        - pinned_system_prompt_hash
+        - store_raw_text
+        - retention_days
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        mode:
+          type: string
+          enum: [strict, balanced, lenient]
+        fail_mode:
+          type: string
+          enum: [open, closed]
+        pinned_system_prompt_hash:
+          type: string
+          nullable: true
+        store_raw_text:
+          type: boolean
+        retention_days:
+          type: integer
+
+    ProjectCreateRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          maxLength: 200
+        mode:
+          type: string
+          enum: [strict, balanced, lenient]
+          default: balanced
+        fail_mode:
+          type: string
+          enum: [open, closed]
+          default: closed
+        pinned_system_prompt_hash:
+          type: string
+          maxLength: 64
+          nullable: true
+        store_raw_text:
+          type: boolean
+          default: false
+        retention_days:
+          type: integer
+          minimum: 1
+          maximum: 3650
+          default: 30
+        policy_yaml:
+          type: string
+          nullable: true
+
+    ProjectCreated:
+      type: object
+      required: [project, api_key, policy_version]
+      properties:
+        project:
+          $ref: '#/components/schemas/Project'
+        api_key:
+          type: string
+          description: Shown once
+        policy_version:
+          type: integer
+
+    ProjectList:
+      type: object
+      required: [projects, next_cursor]
+      properties:
+        projects:
+          type: array
+          items:
+            $ref: '#/components/schemas/Project'
+        next_cursor:
+          type: string
+          nullable: true
+
+    ProjectKey:
+      type: object
+      required: [id, project_id, label, last_used_at, revoked_at, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        project_id:
+          type: string
+          format: uuid
+        label:
+          type: string
+        last_used_at:
+          type: string
+          format: date-time
+          nullable: true
+        revoked_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+
+    ProjectKeyCreateRequest:
+      type: object
+      properties:
+        label:
+          type: string
+          maxLength: 100
+          default: default
+
+    ProjectKeyCreated:
+      type: object
+      required: [id, api_key, label]
+      properties:
+        id:
+          type: string
+          format: uuid
+        api_key:
+          type: string
+          description: Shown once
+        label:
+          type: string
+
+    ProjectKeyList:
+      type: object
+      required: [keys, next_cursor]
+      properties:
+        keys:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProjectKey'
+        next_cursor:
+          type: string
+          nullable: true
+
+    PolicyUpdateRequest:
+      type: object
+      required: [policy_yaml]
+      properties:
+        policy_yaml:
+          type: string
+
+    PolicyUpdateResponse:
+      type: object
+      required: [policy_version, active, created_at]
+      properties:
+        policy_version:
+          type: integer
+        active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+
+    PolicyDetail:
+      type: object
+      required: [version, mode, thresholds, yaml, history]
+      properties:
+        version:
+          type: integer
+        mode:
+          type: string
+          enum: [strict, balanced, lenient]
+        thresholds:
+          type: object
+          additionalProperties: true
+        yaml:
+          type: string
+        history:
+          type: array
+          items:
+            type: object
+            required: [version, active, created_at, created_by]
+            properties:
+              version:
+                type: integer
+              active:
+                type: boolean
+              created_at:
+                type: string
+                format: date-time
+              created_by:
+                type: string
+
+    Event:
+      type: object
+      required:
+        - id
+        - project_id
+        - decision
+        - inspection_status
+        - final_score
+        - policy_version
+        - latency_ms
+        - content_hash
+        - detector_versions
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        project_id:
+          type: string
+          format: uuid
+        decision:
+          type: string
+          enum: [allow, sanitize, block]
+        inspection_status:
+          type: string
+          enum: [inspected, degraded, uninspected]
+        final_score:
+          type: number
+          nullable: true
+        policy_version:
+          type: integer
+          nullable: true
+        latency_ms:
+          type: integer
+        content_hash:
+          type: string
+        detector_versions:
+          type: object
+          additionalProperties:
+            type: string
+        category:
+          type: string
+          description: Proposed filter field
+        channel:
+          type: string
+          description: Proposed filter field
+        severity:
+          type: string
+          enum: [low, medium, high, critical]
+          description: Proposed filter field
+        created_at:
+          type: string
+          format: date-time
+
+    EventList:
+      type: object
+      required: [count, events]
+      properties:
+        count:
+          type: integer
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/Event'
+        next_cursor:
+          type: string
+          nullable: true
+          description: Proposed; absent in the built response
+
+    EventMessage:
+      type: object
+      required:
+        - position
+        - role
+        - channel
+        - trust_level
+        - content_hash
+        - normalization_flags
+      properties:
+        position:
+          type: integer
+        role:
+          type: string
+        channel:
+          type: string
+          enum: [system, user, assistant, retrieved_document, tool_output]
+        trust_level:
+          type: string
+        label_source:
+          type: string
+        content_hash:
+          type: string
+        normalization_flags:
+          type: array
+          items:
+            type: string
+        redacted_text:
+          type: string
+          nullable: true
+        content:
+          type: string
+          nullable: true
+          description: Only when the project has store_raw_text enabled
+
+    EventDetection:
+      type: object
+      required: [category, layer, score, evidence_span, detector_version]
+      properties:
+        category:
+          type: string
+        layer:
+          type: string
+          enum: [heuristic, classifier, judge]
+        score:
+          type: number
+        evidence_span:
+          type: object
+        detector_version:
+          type: string
+
+    ToolCallSummary:
+      type: object
+      required:
+        - id
+        - tool_name
+        - decision
+        - reason
+        - matched_rule_ids
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        tool_name:
+          type: string
+        decision:
+          type: string
+          enum: [allow, deny, needs_approval, error]
+        reason:
+          type: string
+        matched_rule_ids:
+          type: array
+          items:
+            type: string
+        created_at:
+          type: string
+          format: date-time
+
+    EventDetail:
+      type: object
+      required: [event, messages, detections]
+      properties:
+        event:
+          $ref: '#/components/schemas/Event'
+        messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/EventMessage'
+        detections:
+          type: array
+          items:
+            $ref: '#/components/schemas/EventDetection'
+        gate_decision:
+          allOf:
+            - $ref: '#/components/schemas/ToolCallSummary'
+          nullable: true
+
+    GateCheckRequest:
+      type: object
+      required: [tool, arguments, requester, task]
+      properties:
+        tool:
+          type: string
+          description: Exact `server.tool`
+        arguments:
+          type: object
+          description: Canonicalized for hashing
+        requester:
+          type: object
+          required: [external_id, operator_role, asserted_by]
+          properties:
+            external_id:
+              type: string
+            operator_role:
+              type: string
+            asserted_by:
+              type: string
+              description: Application that asserts the requester identity
+        task:
+          type: object
+          required: [task_id, scope]
+          properties:
+            task_id:
+              type: string
+            scope:
+              type: array
+              items:
+                type: string
+        context:
+          type: object
+          properties:
+            untrusted_content:
+              type: boolean
+            request_id:
+              type: string
+            data_scope:
+              type: array
+              description: Scope labels the caller asserts; any label outside the grant
+                denies.
+              items:
+                type: string
+
+    GateAuthorization:
+      type: object
+      required: [token, kind, expires_at]
+      properties:
+        token:
+          type: string
+          description: Signed opaque single-use authorization
+        kind:
+          type: string
+          enum: [normal, exception]
+        expires_at:
+          type: string
+          format: date-time
+
+    GateApprovalRequest:
+      type: object
+      required: [id, status, expires_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [pending]
+        expires_at:
+          type: string
+          format: date-time
+
+    GateCheckResponse:
+      type: object
+      required: [decision, reason, tool_call_id, matched_rule_ids]
+      properties:
+        decision:
+          type: string
+          enum: [allow, deny, needs_approval]
+        reason:
+          type: string
+        tool_call_id:
+          type: string
+          format: uuid
+        matched_rule_ids:
+          type: array
+          items:
+            type: string
+        authorization:
+          allOf:
+            - $ref: '#/components/schemas/GateAuthorization'
+          nullable: true
+        approval_request:
+          allOf:
+            - $ref: '#/components/schemas/GateApprovalRequest'
+          nullable: true
+
+    ToolConsumeRequest:
+      type: object
+      required: [authorization, tool, arguments_hash]
+      properties:
+        authorization:
+          type: string
+        tool:
+          type: string
+        arguments_hash:
+          type: string
+          maxLength: 64
+
+    ToolConsumeResponse:
+      type: object
+      required: [consumed_at, execution_id]
+      properties:
+        consumed_at:
+          type: string
+          format: date-time
+        execution_id:
+          type: string
+          format: uuid
+
+    ToolReportRequest:
+      type: object
+      required: [execution_id, tool_call_id, status, started_at, finished_at]
+      properties:
+        execution_id:
+          type: string
+          format: uuid
+        tool_call_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [success, failure, error]
+        started_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: string
+          format: date-time
+        output_hash:
+          type: string
+          maxLength: 64
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 320
+        password:
+          type: string
+          minLength: 1
+
+    User:
+      type: object
+      required: [id, project_id, email, role, status, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        project_id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        role:
+          type: string
+          enum: [viewer, analyst, approver, policy_admin, org_admin]
+        status:
+          type: string
+          enum: [invited, active, disabled]
+        created_at:
+          type: string
+          format: date-time
+
+    MeResponse:
+      type: object
+      required: [user, csrf_token]
+      properties:
+        user:
+          $ref: '#/components/schemas/User'
+        csrf_token:
+          type: string
+
+    UserResponse:
+      type: object
+      required: [user]
+      properties:
+        user:
+          $ref: '#/components/schemas/User'
+
+    UserList:
+      type: object
+      required: [users, next_cursor]
+      properties:
+        users:
+          type: array
+          items:
+            $ref: '#/components/schemas/User'
+        next_cursor:
+          type: string
+          nullable: true
+
+    UserCreateRequest:
+      type: object
+      required: [email, role, password]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 320
+        role:
+          type: string
+          enum: [viewer, analyst, approver, policy_admin, org_admin]
+        password:
+          type: string
+          minLength: 12
+          description: Minimum length is a proposal; the final policy is set with the
+            implementation.
+
+    UserUpdateRequest:
+      type: object
+      properties:
+        role:
+          type: string
+          enum: [viewer, analyst, approver, policy_admin, org_admin]
+        status:
+          type: string
+          enum: [active, disabled]
+
+    Permission:
+      type: object
+      required: [tool, action]
+      properties:
+        tool:
+          type: string
+          description: Exact `server.tool`
+        action:
+          type: string
+          enum: [read, write, execute]
+        data_scope:
+          type: array
+          items:
+            type: string
+        rate_limit:
+          type: object
+          nullable: true
+          properties:
+            max_calls:
+              type: integer
+            per_seconds:
+              type: integer
+        value_limit:
+          type: object
+          nullable: true
+          properties:
+            arg:
+              type: string
+            max_sum:
+              type: number
+            per_seconds:
+              type: integer
+
+    Agent:
+      type: object
+      required: [id, project_id, name, owner, environment, status, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        project_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        owner:
+          type: string
+        environment:
+          type: string
+        status:
+          type: string
+          enum: [active, quarantined, disabled]
+        created_at:
+          type: string
+          format: date-time
+
+    AgentCreateRequest:
+      type: object
+      required: [name, owner, environment]
+      properties:
+        name:
+          type: string
+          maxLength: 120
+        owner:
+          type: string
+          maxLength: 200
+        environment:
+          type: string
+          maxLength: 30
+
+    AgentCreated:
+      type: object
+      required: [agent, api_key]
+      properties:
+        agent:
+          $ref: '#/components/schemas/Agent'
+        api_key:
+          type: string
+          description: Shown once
+
+    AgentList:
+      type: object
+      required: [agents, next_cursor]
+      properties:
+        agents:
+          type: array
+          items:
+            $ref: '#/components/schemas/Agent'
+        next_cursor:
+          type: string
+          nullable: true
+
+    AgentDetail:
+      type: object
+      required: [agent, permissions, recent_decisions]
+      properties:
+        agent:
+          $ref: '#/components/schemas/Agent'
+        permissions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Permission'
+        recent_decisions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ToolCallSummary'
+
+    AgentPermissionsUpdate:
+      type: object
+      required: [permissions]
+      properties:
+        permissions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Permission'
+
+    AgentPermissions:
+      type: object
+      required: [agent_id, permissions]
+      properties:
+        agent_id:
+          type: string
+          format: uuid
+        permissions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Permission'
+
+    AgentStatusRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+
+    AgentStatusResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [active, quarantined]
+
+    Approval:
+      type: object
+      required:
+        - id
+        - project_id
+        - tool_call_id
+        - tool_name
+        - status
+        - args_hash
+        - expires_at
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        project_id:
+          type: string
+          format: uuid
+        tool_call_id:
+          type: string
+          format: uuid
+        tool_name:
+          type: string
+        arguments:
+          type: object
+          description: Redacted arguments from the call
+        status:
+          type: string
+          enum: [pending, approved, refused, expired]
+        args_hash:
+          type: string
+        requested_by:
+          type: string
+          format: uuid
+          nullable: true
+        decider_id:
+          type: string
+          format: uuid
+          nullable: true
+        expires_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        decided_at:
+          type: string
+          format: date-time
+          nullable: true
+        comment:
+          type: string
+          nullable: true
+
+    ApprovalList:
+      type: object
+      required: [approvals, next_cursor]
+      properties:
+        approvals:
+          type: array
+          items:
+            $ref: '#/components/schemas/Approval'
+        next_cursor:
+          type: string
+          nullable: true
+
+    ApprovalDecisionRequest:
+      type: object
+      required: [decision, args_hash]
+      properties:
+        decision:
+          type: string
+          enum: [approve, refuse]
+        args_hash:
+          type: string
+          maxLength: 64
+        comment:
+          type: string
+
+    ApprovalDecisionResponse:
+      type: object
+      required: [approval]
+      properties:
+        approval:
+          $ref: '#/components/schemas/Approval'
+        exception_authorization:
+          allOf:
+            - $ref: '#/components/schemas/GateAuthorization'
+          nullable: true
+
+    RuleVersionSummary:
+      type: object
+      required: [version, valid, author, active, created_at]
+      properties:
+        version:
+          type: integer
+        valid:
+          type: boolean
+        author:
+          type: string
+        active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+
+    RuleVersionList:
+      type: object
+      required: [versions, active_version]
+      properties:
+        versions:
+          type: array
+          items:
+            $ref: '#/components/schemas/RuleVersionSummary'
+        active_version:
+          type: integer
+          nullable: true
+
+    RuleCreateRequest:
+      type: object
+      required: [pack_yaml]
+      properties:
+        pack_yaml:
+          type: string
+
+    RuleCreated:
+      type: object
+      required: [version, valid]
+      properties:
+        version:
+          type: integer
+        valid:
+          type: boolean
+          enum: [true]
+
+    RuleVersionDetail:
+      type: object
+      required: [version, yaml, author, active]
+      properties:
+        version:
+          type: integer
+        yaml:
+          type: string
+        author:
+          type: string
+        active:
+          type: boolean
+
+    RuleActivateRequest:
+      type: object
+      properties:
+        comment:
+          type: string
+
+    ToolServer:
+      type: object
+      required:
+        - id
+        - project_id
+        - name
+        - url
+        - approval_state
+        - credential_ref
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        project_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        url:
+          type: string
+        approval_state:
+          type: string
+          enum: [pending, approved, blocked]
+        credential_ref:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+
+    ToolServerCreateRequest:
+      type: object
+      required: [name, url, credential_ref]
+      properties:
+        name:
+          type: string
+          maxLength: 120
+        url:
+          type: string
+          maxLength: 2048
+        credential_ref:
+          type: string
+          maxLength: 200
+
+    ToolServerResponse:
+      type: object
+      required: [server]
+      properties:
+        server:
+          $ref: '#/components/schemas/ToolServer'
+
+    ToolServerList:
+      type: object
+      required: [servers, next_cursor]
+      properties:
+        servers:
+          type: array
+          items:
+            $ref: '#/components/schemas/ToolServer'
+        next_cursor:
+          type: string
+          nullable: true
+
+    ToolDefinition:
+      type: object
+      required:
+        - id
+        - project_id
+        - server_id
+        - name
+        - pinned_hash
+        - status
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        project_id:
+          type: string
+          format: uuid
+        server_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        pinned_hash:
+          type: string
+        status:
+          type: string
+          enum: [pending, approved, changed, blocked]
+        approved_by:
+          type: string
+          format: uuid
+          nullable: true
+        approved_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+
+    DefinitionDiff:
+      type: object
+      required: [definition_id, from_hash, to_hash, changed_fields]
+      properties:
+        definition_id:
+          type: string
+          format: uuid
+        from_hash:
+          type: string
+        to_hash:
+          type: string
+        changed_fields:
+          type: array
+          items:
+            type: string
+
+    ToolDefinitionsResponse:
+      type: object
+      required: [definitions, diffs]
+      properties:
+        definitions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ToolDefinition'
+        diffs:
+          type: array
+          items:
+            $ref: '#/components/schemas/DefinitionDiff'
+
+    ToolDefinitionApproveRequest:
+      type: object
+      required: [pinned_hash]
+      properties:
+        pinned_hash:
+          type: string
+          maxLength: 64
+        comment:
+          type: string
+
+    ToolDefinitionResponse:
+      type: object
+      required: [definition]
+      properties:
+        definition:
+          $ref: '#/components/schemas/ToolDefinition'
+
+    ToolFinding:
+      type: object
+      required: [id, project_id, definition_id, type, severity, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        project_id:
+          type: string
+          format: uuid
+        definition_id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum:
+            - poisoned_definition
+            - cross_tool_reference
+            - sensitive_path
+            - hide_from_user
+        severity:
+          type: string
+          enum: [low, medium, high, critical]
+        evidence:
+          type: object
+        created_at:
+          type: string
+          format: date-time
+
+    ToolFindingList:
+      type: object
+      required: [findings, next_cursor]
+      properties:
+        findings:
+          type: array
+          items:
+            $ref: '#/components/schemas/ToolFinding'
+        next_cursor:
+          type: string
+          nullable: true
+
+    Alert:
+      type: object
+      required:
+        - id
+        - project_id
+        - severity
+        - type
+        - dedupe_key
+        - status
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        project_id:
+          type: string
+          format: uuid
+        severity:
+          type: string
+          enum: [low, medium, high, critical]
+        type:
+          type: string
+        ref_type:
+          type: string
+          nullable: true
+        ref_id:
+          type: string
+          format: uuid
+          nullable: true
+        dedupe_key:
+          type: string
+        status:
+          type: string
+          enum: [open, acknowledged]
+        acknowledged_by:
+          type: string
+          format: uuid
+          nullable: true
+        acknowledged_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+
+    AlertList:
+      type: object
+      required: [alerts, next_cursor]
+      properties:
+        alerts:
+          type: array
+          items:
+            $ref: '#/components/schemas/Alert'
+        next_cursor:
+          type: string
+          nullable: true
+
+    AlertResponse:
+      type: object
+      required: [alert]
+      properties:
+        alert:
+          $ref: '#/components/schemas/Alert'

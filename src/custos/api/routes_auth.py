@@ -1,0 +1,96 @@
+"""Dashboard auth: the Day 3 login stub.
+
+`POST /auth/login` sets an httpOnly session cookie and returns a CSRF token. CSRF
+enforcement on mutating requests and Argon2id passwords land on Days 9-10.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+
+from custos.api.auth import current_user, session_key
+from custos.api.helpers import error_response
+from custos.api.schemas import LoginRequest
+from custos.core.authn import SESSION_COOKIE, issue_session, read_session, verify_password
+from custos.core.config import Settings
+from custos.storage.repositories import get_admin_user, get_admin_user_by_email
+
+router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+def user_out(user: Any) -> dict[str, Any]:
+    return {
+        "id": str(user.id),
+        "project_id": str(user.project_id),
+        "email": user.email,
+        "role": user.role,
+        "status": user.status,
+        "created_at": user.created_at.isoformat(),
+    }
+
+
+def _set_session_cookie(
+    response: JSONResponse, token: str, settings: Settings, max_age: int
+) -> None:
+    response.set_cookie(
+        SESSION_COOKIE,
+        token,
+        max_age=max_age,
+        httponly=True,
+        samesite="strict",
+        secure=not settings.is_dev,
+        path="/",
+    )
+
+
+@router.post("/login")
+async def login(payload: LoginRequest, request: Request) -> JSONResponse:
+    settings: Settings = request.app.state.settings
+    db = request.app.state.db
+    async with db.session() as session:
+        user = await get_admin_user_by_email(session, payload.email)
+        if user is None or not verify_password(payload.password, user.password_hash):
+            # One generic response for an unknown email and a bad password.
+            return error_response(
+                401, "Invalid credentials.", "invalid_api_key", "authentication_error"
+            )
+        if user.status != "active":
+            return error_response(
+                403, "This account cannot sign in.", "forbidden_role", "permission_error"
+            )
+        body = user_out(user)
+        user_id = user.id
+
+    token, csrf = issue_session(user_id, session_key(settings), settings.session_ttl_seconds)
+    response = JSONResponse({"user": body, "csrf_token": csrf})
+    _set_session_cookie(response, token, settings, settings.session_ttl_seconds)
+    return response
+
+
+@router.post("/logout")
+async def logout(request: Request) -> JSONResponse:
+    response = JSONResponse({"ok": True})
+    response.delete_cookie(SESSION_COOKIE, path="/")
+    return response
+
+
+@router.get("/me")
+async def me(request: Request) -> JSONResponse:
+    user = await current_user(request)
+    settings: Settings = request.app.state.settings
+    token = request.cookies.get(SESSION_COOKIE) or ""
+    payload = read_session(token, session_key(settings))
+    csrf = payload["csrf"] if payload else ""
+
+    db = request.app.state.db
+    async with db.session() as session:
+        row = await get_admin_user(session, user.id)
+        if row is None:
+            return error_response(
+                401, "Invalid credentials.", "invalid_api_key", "authentication_error"
+            )
+        body = user_out(row)
+    return JSONResponse({"user": body, "csrf_token": csrf})

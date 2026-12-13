@@ -4,7 +4,7 @@ import httpx
 import pytest
 from sqlalchemy import select
 
-from promptwall.storage.models import ApiKey
+from custos.storage.models import ApiKey
 from tests.conftest import Tenant, admin_headers, auth_headers, chat_payload
 
 

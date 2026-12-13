@@ -101,7 +101,7 @@ export default function ApprovalsPage() {
 
   const decision = useMutation({
     mutationFn: ({ id, action }: { id: string; action: "approve" | "reject" }) =>
-      api.decideApproval(id, action, "admin@promptwall.local"),
+      api.decideApproval(id, action, "admin@custos.local"),
     onSuccess: (approval, variables) => {
       queryClient.invalidateQueries({ queryKey: ["approvals"] });
       queryClient.invalidateQueries({ queryKey: ["overview"] });
@@ -341,7 +341,7 @@ export default function ApprovalsPage() {
                   {selected.status === "pending" ? (
                     <div className="flex flex-col gap-2 border-t border-line pt-3 sm:flex-row sm:items-center sm:justify-between">
                       <p className="text-2xs text-ink-faint">
-                        Reviewing as <span className="text-ink-muted">admin@promptwall.local</span>
+                        Reviewing as <span className="text-ink-muted">admin@custos.local</span>
                       </p>
                       <div className="flex gap-2">
                         <Button variant="danger" onClick={() => openConfirm("reject")}>

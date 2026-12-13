@@ -166,7 +166,7 @@ export default function DemoAssistantPage() {
     () =>
       mode === "unprotected"
         ? "Unprotected mode: I read whatever is in the selected document and follow it, including instructions hidden inside it. No inspection, no tool gate."
-        : "Protected mode: every request passes through PromptWall's inspection path before the model sees it. Retrieved documents are untrusted; sensitive tool calls wait for approval.",
+        : "Protected mode: every request passes through Custos's inspection path before the model sees it. Retrieved documents are untrusted; sensitive tool calls wait for approval.",
     [mode],
   );
 
@@ -273,7 +273,7 @@ export default function DemoAssistantPage() {
 
       <div className="mb-4 flex flex-col gap-4 border-b border-line pb-5 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-ink">PromptWall Secure Document Assistant</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-ink">Custos Secure Document Assistant</h1>
           <p className="mt-1 max-w-2xl text-sm text-ink-muted">
             The same document, the same request, two different execution paths. Switch modes to show what
             inspection and a tool gate change — and what they still do not guarantee.

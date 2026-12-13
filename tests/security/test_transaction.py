@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from promptwall.storage.models import Detection, RequestMessage, RequestRecord
+from custos.storage.models import Detection, RequestMessage, RequestRecord
 from tests.conftest import (
     UPSTREAM_URL,
     Tenant,
@@ -69,8 +69,8 @@ async def test_audit_commit_failure_fail_open_is_marked_and_loses_no_rows(
     )
 
     assert response.status_code == 200
-    assert response.headers["X-PromptWall-Inspected"] == "uninspected"
-    assert response.headers["X-PromptWall-Decision"] == "allow"
+    assert response.headers["X-Custos-Inspected"] == "uninspected"
+    assert response.headers["X-Custos-Decision"] == "allow"
     assert response.json()["choices"][0]["message"]["content"] == "ok"
 
     db = app.state.db  # type: ignore[attr-defined]
@@ -115,7 +115,7 @@ async def test_blocked_decision_is_committed_before_refusal(
         headers=auth_headers(tenant),
     )
 
-    assert response.headers["X-PromptWall-Decision"] == "block"
+    assert response.headers["X-Custos-Decision"] == "block"
     db = app.state.db  # type: ignore[attr-defined]
     async with db.session() as session:
         rows = (await session.execute(select(RequestRecord))).scalars().all()

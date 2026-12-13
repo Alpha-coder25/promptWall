@@ -1,73 +1,86 @@
-# PromptWall
+# Custos
 
-PromptWall is a self-hosted LLM application security gateway: an OpenAI Chat
-Completions compatible proxy (MVP subset) that inspects prompts for injection and
-records a durable, auditable security decision before anything is forwarded upstream.
+**Guardian of agent authority.**
 
-This repository currently implements **Week 1**: the working gateway, reversible
-normalization, heuristic detection, the decision engine, tenant authentication and a
-transactional audit log. Classifier, LLM judge, tool-call enforcement, streaming,
-dashboard, SDK, evaluation harness and other providers are **not** built yet; see
-[docs/limitations.md](docs/limitations.md).
+Custos is a self-hostable governance and runtime-defence layer for businesses that run
+AI agents. It decides what each agent may do, whoever instructs it, using rules the business
+writes itself. It watches agents while they work, blocks and halts violations, and reports
+them to security staff on a dashboard. It is not a plain threat-detection tool.
 
-Detection and enforcement are separate modules. Detection scores content; the decision
-engine decides what is permitted. Nothing in this week overwrites original message
-text: sanitization replaces spans in the original text by offset, and the audit record
-stores hashes and redacted evidence, never raw content by default.
+Today the repository contains the first stage: an OpenAI-compatible prompt-injection proxy
+with a durable audit trail, an agent registry with permission grants, and a dashboard login
+stub, and the action gate with effective authority. The React console still runs on labelled
+fixture data. Signed authorizations and the rest of the platform are specified in `docs/`
+and not built yet.
+`docs/implementation-status.md` is the verified list.
 
-## Quickstart (Docker)
+> **Operator-proof authority: no person or prompt that instructs an agent can widen what that agent is allowed to do. Every attempt is blocked, alerted and provable.**
 
-```bash
-cp .env.example .env        # set UPSTREAM_API_KEY and ADMIN_TOKEN
-docker compose up --build
-```
+## Two reference businesses
 
-The API applies migrations on start and listens on `http://localhost:8000`.
-`GET /healthz` reports API status and database connectivity.
+The same engine must serve both through different rules, rule packs and connectors, with no
+change to the core.
 
-Create a project (this is the only time the key is shown):
+- **Tyre manufacturing factory.** Agents automate machine control, quality assurance and
+  anomaly detection. Rules cover setpoint limits, who may override a QA rejection, and
+  which agent may stop a machine.
+- **Call centre.** Agents and workflows handle customers. Rules cover refund caps, access to
+  customer data, script compliance and escalation to a human.
 
-```bash
-curl -s -X POST http://localhost:8000/admin/projects \
-  -H "Authorization: Bearer $ADMIN_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"name": "demo", "mode": "balanced", "fail_mode": "closed"}'
-```
+## Status
 
-Point the OpenAI SDK at the gateway:
+| Area | State | Where |
+| --- | --- | --- |
+| Prompt-injection proxy, normalization, heuristics, scoring, decisions | **Built** | `src/custos/` |
+| Transactional audit log for proxy requests | **Built** | `core/pipeline.py` |
+| Project keys, revocation and tenant isolation | **Built** | `api/auth.py`, `tests/security/` |
+| Taxonomy mapping to ATLAS, OWASP and NIST | **Built** | `configs/taxonomy/` |
+| React security console on fixture data | **Extend** | `frontend/` |
+| Agent registry and permission grants | **Built** | `src/custos/api/routes_agents.py` |
+| Action gate and effective authority | **Built** | `core/gate.py`, `core/authority.py` |
+| Signed single-use authorizations | **New** | planned |
+| Approvals, quarantine, alerts and webhooks | **New** | planned |
+| Business rules engine and domain packs | **New** | planned |
+| Tool-server registry, definition pinning and scanning | **New** | planned |
+| Login stub and role dependency | **Extend** | `core/authn.py`, `core/rbac.py` |
+| Agent SDK, connectors and attack demo report | **New** | planned |
 
-```python
-from openai import OpenAI
+The full feature table with IDs and evidence is in `docs/implementation-status.md`.
 
-client = OpenAI(base_url="http://localhost:8000/v1", api_key="pw_live_...")
-response = client.chat.completions.create(
-    model="gpt-4o-mini",
-    messages=[{"role": "user", "content": "Summarize this support ticket."}],
-)
-print(response.choices[0].message.content)
-```
+## Architecture summary
 
-Every response carries `X-PromptWall-Request-Id`, `X-PromptWall-Decision`
-(`allow`, `sanitize`, `block`) and `X-PromptWall-Inspected`
-(`inspected`, `degraded`, `uninspected`). A blocked request returns HTTP 200 with a
-normal chat completion whose `finish_reason` is `content_filter`; nothing is sent
-upstream.
+An agent calls `POST /v1/gate/check` before it acts. The gate authenticates the agent,
+checks the tool server and its pinned definition, then computes effective authority as the
+intersection of the agent's grants, the requester's scope and the task scope. The rules
+engine decides allow, deny, deny_always or require_approval. An allowed call receives a
+signed, single-use authorization that a connector must burn before running the tool. A
+violation blocks the action, can quarantine the agent and raises an alert. Every decision is
+recorded.
 
-## Local development
+The existing LLM proxy stays in front of model calls: it inspects prompts, records a
+decision before forwarding, and will set the untrusted-context flag the gate reads. Detection
+scores content; enforcement decides what is permitted. They are separate modules.
+
+The design, trust model and data model are in `docs/TRD.md`. The API contract is
+`docs/api-contract.md`.
+
+## Quickstart
+
+Local development, from the repository root:
 
 ```bash
 python -m venv .venv
-. .venv/bin/activate            # Windows: .venv\Scripts\activate
+. .venv/bin/activate            # Windows Git Bash: . .venv/Scripts/activate
 pip install -e ".[dev]"
 
-# SQLite is fine for local runs and tests; PostgreSQL is the supported default.
-export DATABASE_URL="sqlite+aiosqlite:///./promptwall.db"
+export DATABASE_URL="sqlite+aiosqlite:///./custos.db"
 export UPSTREAM_BASE_URL="https://api.openai.com/v1"
 export UPSTREAM_API_KEY="sk-..."
 export ADMIN_TOKEN="local-admin-token"
 
 alembic upgrade head
-uvicorn promptwall.main:app --reload
+python -m custos.seed          # demo users (one per role) and two agents
+uvicorn custos.main:app --reload
 ```
 
 Run the checks:
@@ -76,92 +89,71 @@ Run the checks:
 ruff check . && ruff format --check . && mypy && pytest
 ```
 
-Run the end-to-end smoke demo (starts from a fresh SQLite database and a stub
-upstream, and prints one allowed, one sanitized and one blocked request):
+What was actually verified on 13 December 2026: the test suite was run in the existing
+virtual environment and reported **185 passed in 77.88s** on SQLite. The other commands
+above exist in the repository but were not executed in this documentation pass. The Docker
+Compose stack was not started, so `docker compose up --build` is **not yet verified**.
 
-```bash
-python demo/week1_smoke.py
-```
-
-## API surface (Week 1)
-
-| Endpoint | Auth | Purpose |
-| --- | --- | --- |
-| `POST /v1/chat/completions` | project key | Proxy with inspection |
-| `GET /healthz` | none | Status and database connectivity |
-| `POST /admin/projects` | admin token | Create project, returns key once |
-| `POST /admin/projects/{id}/keys` | admin token | Issue another key |
-| `DELETE /admin/keys/{id}` | admin token | Revoke a key |
-| `PUT /admin/projects/{id}/policy` | admin token | Create a new active policy version |
-| `GET /admin/events` | admin token | Filter by project, decision, time range |
-
-Project keys look like `pw_live_` + 32 random URL-safe bytes. Only the SHA-256 hash is
-stored. Admin and project scopes are separate; both comparisons are constant time.
-
-### Provenance labels
-
-A message may carry `x_promptwall: {channel, source_id}`. Channels are `system`,
-`user`, `assistant`, `retrieved_document` and `tool_output`. A label may lower trust
-below the role default (for example `user` → `retrieved_document`), never raise it.
-Rejected labels are ignored and flagged `PROVENANCE_RAISE_ATTEMPT`. The field is
-stripped before forwarding.
-
-### Supported request features
-
-Non-streaming chat completions with text content parts, `model`, `temperature`,
-`max_tokens`, `response_format`, `tools` and `tool_choice`, plus standard sampling
-parameters. `stream: true` and image/audio content parts return HTTP 400 with
-`code: unsupported_feature`. Oversized requests (bytes or message count) return HTTP
-400 with `code: request_too_large`.
-
-## Dependency notes
-
-All versions are pinned in `pyproject.toml`. Reasons for dependencies beyond the core
-brief list:
-
-- `psycopg[binary]` — PostgreSQL driver for SQLAlchemy.
-- `greenlet` — required by SQLAlchemy's asyncio bridge.
-- `PyYAML` — policy and taxonomy configuration files.
-- `aiosqlite` (dev) — fast SQLite unit/integration tests, per the brief.
-- `openai` (dev) — official SDK used by the compatibility test.
-- `respx` (dev) — mock upstream HTTP in tests.
-- `pytest-asyncio`, `aiosqlite`, `mypy`, `ruff` (dev) — test and quality tooling named in the brief.
+The OpenAI-compatible proxy and `POST /v1/gate/check` are the two request paths today.
+Create a project with the admin token to get a key, then point an OpenAI client at `/v1`.
+Create an agent with `POST /admin/agents`, grant it tools, and call the gate with the agent
+key. `GET /healthz` reports API status and database connectivity. The gate returns a
+decision but no authorization token yet (Day 6).
 
 ## Repository layout
 
-```
-src/promptwall/
-  api/         routes_proxy.py, routes_admin.py, auth.py, schemas.py
-  core/        config.py, context.py, channels.py, policy.py, pipeline.py,
-               scoring.py, decision.py
-  detection/   base.py, normalize.py, heuristics.py, sanitizer.py, taxonomy.py
-  providers/   base.py, openai_compat.py
-  storage/     db.py, models.py, repositories.py, migrations/
-  telemetry/   logging.py
-configs/       default_policy.yaml, taxonomy/atlas_owasp_nist_map.yaml
+```text
+src/custos/
+  api/         proxy and admin routes, auth, schemas
+  core/        config, context, channels, policy, pipeline, scoring, decision,
+               gate, authority, authn, rbac
+  detection/   normalize, heuristics, sanitizer, taxonomy
+  providers/   OpenAI-compatible adapter with a circuit breaker
+  storage/     models, repositories, migrations
+  telemetry/   structured JSON logging
+configs/       default policy and taxonomy map
+tests/         unit, integration, evasion, compatibility, security
 demo/          week1_smoke.py
-tests/         unit/, integration/, evasion/, compatibility/, security/
-docs/          limitations.md
-frontend/      separate React console (fixture data, deployable on Vercel)
+frontend/      React console (fixture data)
+docs/          PRD, TRD, plans, threat model, status and limits
 ```
 
-## Frontend console
+Planned, marked (proposed): `core/authorizations.py`, `core/rules.py`,
+`core/toolintegrity/`, `core/netguard.py`, `core/alerts.py`, `connectors/`, `packs/`,
+`sdk/` and `demo/attack_report.py`.
 
-`frontend/` is an independent Vite + React + TypeScript security console. It does not
-change or import the Python gateway, and it runs on clearly labelled fixture data until a
-gateway URL is configured. See [frontend/README.md](frontend/README.md) for screens, the
-proposed API contract, and Vercel deployment (root directory `frontend`).
+## Honest limits
 
-## Security posture
+- Heuristic detection is English-only, keyword-based and uncalibrated. No protection rate is
+  claimed.
+- The gateway cannot stop an application from acting on a model response. There is no gate
+  yet.
+- Poisoning scanning will be probabilistic, and hash pinning will not catch changed server
+  code.
+- Requester identity is asserted by the calling application.
+- Bypass will be detected, not prevented.
+- No output inspection, no classifier, no streaming.
+- The console is fixture-only and must not be presented as live evidence.
 
-- The audit record (request, message provenance, detections, decision) is committed in
-  one transaction before forwarding or refusing.
-- Failures are explicit: every request is `inspected`, `degraded` or `uninspected`, and
-  a fail-open pass-through is marked in the response header, not silent.
-- URLs found in content are inspected as text and never fetched.
-- Logs are structured JSON and never contain message content.
-- Scoring weights and thresholds are **PROVISIONAL** this week and are not benchmark
-  results. No protection rate is claimed anywhere in this repository.
+See `docs/limitations.md` for the complete list, including current code gaps such as the
+shared admin token and the unused `sessions` table.
+
+## Documentation
+
+- `docs/README.md` — index and reading order
+- `docs/PRD.md` — problem, users, requirements R1–R13, N1–N5, S1–S4
+- `docs/TRD.md` — architecture, trust model, data model, failure behaviour
+- `docs/implementation-status.md` — what is Built, Extend or New, with evidence
+- `docs/rules-spec.md` — rule grammar and examples
+- `docs/api-contract.md` and `docs/openapi.yaml` — the frozen endpoint contract
+- `docs/schema.md` — the signed table list and migration plan
+- `docs/threat-model.md` — S1–S4, OWASP MCP mapping and platform threats
+- `docs/demo-scenarios.md` — two businesses and the attack scenarios
+- `docs/PLAN.md` and `docs/plans/` — 15-day plan and per-developer plans
+- `docs/limitations.md` — every known limit
+- `docs/competitive-analysis.md` — positioning, as of December 2026
+- `docs/open-questions.md` — assumptions and pending decisions
+- `docs/archive/` — superseded documents, kept for history
 
 ## License
 

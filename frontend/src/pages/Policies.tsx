@@ -56,7 +56,7 @@ const FAIL_MODES: { id: FailMode; label: string; description: string; tone: stri
   {
     id: "open",
     label: "Fail open",
-    description: "Forward uninspected, flagged with X-PromptWall-Inspected: uninspected. Visible, but unprotected.",
+    description: "Forward uninspected, flagged with X-Custos-Inspected: uninspected. Visible, but unprotected.",
     tone: "border-warning/30",
   },
 ];
@@ -71,7 +71,7 @@ export default function PoliciesPage() {
   const [low, setLow] = useState("0.45");
   const [high, setHigh] = useState("0.70");
   const [refusal, setRefusal] = useState("");
-  const [placeholder, setPlaceholder] = useState("[REMOVED BY PROMPTWALL]");
+  const [placeholder, setPlaceholder] = useState("[REMOVED BY CUSTOS]");
   const [yaml, setYaml] = useState("");
   const [yamlError, setYamlError] = useState("");
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -96,7 +96,7 @@ export default function PoliciesPage() {
 
   const composeYaml = () =>
     [
-      `# PromptWall project policy — ${project?.name ?? "project"}`,
+      `# Custos project policy — ${project?.name ?? "project"}`,
       `version: ${(policy.data?.version ?? 0) + 1}`,
       `mode: ${mode}`,
       `refusal_text: ${JSON.stringify(refusal)}`,

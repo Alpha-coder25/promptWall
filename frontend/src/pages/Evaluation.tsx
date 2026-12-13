@@ -83,7 +83,7 @@ export default function EvaluationPage() {
       <PageHeader
         eyebrow={<><FlaskConical className="h-3 w-3" /> Measurement</>}
         title="Evaluation & Benchmarks"
-        description="PromptWall reports measured detection behavior instead of unsupported protection claims. A benchmark is evidence for one dataset and configuration — not a guarantee."
+        description="Custos reports measured detection behavior instead of unsupported protection claims. A benchmark is evidence for one dataset and configuration — not a guarantee."
         actions={
           <>
             <Button onClick={exportReport} disabled={!selected}>

@@ -354,7 +354,7 @@ response = client.chat.completions.create(
               <CopyButton value={createdSecret.secret} label="Copy key" />
             </div>
             <p className="text-xs text-ink-muted">
-              This is the PromptWall project key, not your upstream provider key. Keep the provider key in
+              This is the Custos project key, not your upstream provider key. Keep the provider key in
               the gateway&apos;s environment.
             </p>
             <CodeBlock code={integrationSnippet} language="python" maxHeight="230px" />

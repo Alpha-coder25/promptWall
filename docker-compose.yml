@@ -2,15 +2,15 @@ services:
   postgres:
     image: postgres:16-alpine
     environment:
-      POSTGRES_USER: promptwall
-      POSTGRES_PASSWORD: promptwall
-      POSTGRES_DB: promptwall
+      POSTGRES_USER: custos
+      POSTGRES_PASSWORD: custos
+      POSTGRES_DB: custos
     ports:
       - "5432:5432"
     volumes:
-      - promptwall_pgdata:/var/lib/postgresql/data
+      - custos_pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U promptwall -d promptwall"]
+      test: ["CMD-SHELL", "pg_isready -U custos -d custos"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -21,7 +21,7 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgresql+psycopg://promptwall:promptwall@postgres:5432/promptwall
+      DATABASE_URL: postgresql+psycopg://custos:custos@postgres:5432/custos
       UPSTREAM_BASE_URL: ${UPSTREAM_BASE_URL:?set UPSTREAM_BASE_URL in .env}
       UPSTREAM_API_KEY: ${UPSTREAM_API_KEY:?set UPSTREAM_API_KEY in .env}
       ADMIN_TOKEN: ${ADMIN_TOKEN:?set ADMIN_TOKEN in .env}
@@ -36,4 +36,4 @@ services:
       retries: 5
 
 volumes:
-  promptwall_pgdata:
+  custos_pgdata:

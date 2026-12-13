@@ -2,14 +2,14 @@ from __future__ import annotations
 
 import pytest
 
-from promptwall.core.channels import Channel
-from promptwall.core.scoring import (
+from custos.core.channels import Channel
+from custos.core.scoring import (
     MODE_THRESHOLDS,
     normalization_anomaly,
     risk,
     thresholds_for,
 )
-from promptwall.detection.normalize import (
+from custos.detection.normalize import (
     FLAG_ENCODED_VIEW,
     FLAG_MIXED_SCRIPT,
     FLAG_UNICODE_TAGS,

@@ -212,12 +212,13 @@ VITE_API_BASE_URL=https://your-gateway.example.com
                   <ShieldCheck className="h-4 w-4 text-accent" />
                 </span>
                 <div>
-                  <p className="font-semibold text-ink">PromptWall Console</p>
+                  <p className="font-semibold text-ink">Custos Console</p>
+                  <p className="text-2xs text-ink-faint">Guardian of agent authority</p>
                   <p className="font-mono text-2xs text-ink-faint">0.1.0 · Week 1 UI</p>
                 </div>
               </div>
               <p className="leading-relaxed text-ink-muted">
-                Security operations interface for the PromptWall self-hosted gateway. Detection decisions
+                Security operations interface for the Custos self-hosted gateway. Detection decisions
                 and audit records come from the gateway; this console visualizes and operates them.
               </p>
               <div className="space-y-1.5 border-t border-line pt-3">
@@ -299,7 +300,7 @@ VITE_API_BASE_URL=https://your-gateway.example.com
             <div className="p-4">
               <p className="flex items-start gap-2 text-2xs leading-relaxed text-ink-faint">
                 <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                PromptWall reduces prompt-injection risk. It does not eliminate it. Detection is heuristic
+                Custos reduces prompt-injection risk. It does not eliminate it. Detection is heuristic
                 in Week 1 and thresholds are provisional.
               </p>
               <div className="mt-3 flex items-center gap-2 text-2xs text-ink-muted">

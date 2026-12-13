@@ -2,7 +2,7 @@
  * Data access layer.
  *
  * The console currently runs against the fixture dataset. Every function here is
- * the single seam where a real PromptWall gateway will be wired in later:
+ * the single seam where a real Custos gateway will be wired in later:
  * replace the bodies with fetch calls against VITE_API_BASE_URL, keep the
  * signatures. See README.md ("Backend integration") for the endpoint map and
  * the fields the current Week 1 backend does not yet return.

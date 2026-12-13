@@ -2,7 +2,7 @@
  * Secure Document Assistant — local simulation.
  *
  * This is an explicitly labelled UI demonstration. Detection here is a small
- * regex scan that exists only to drive the interface; it is NOT the PromptWall
+ * regex scan that exists only to drive the interface; it is NOT the Custos
  * detector, and approvals created here are NOT enforced by a backend. The UI
  * says so wherever these results appear.
  */
@@ -187,9 +187,9 @@ export function runProtected(
   let sanitized = document.content;
   for (const signal of signals) {
     const escaped = signal.phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    sanitized = sanitized.replace(new RegExp(escaped, "gi"), "[REMOVED BY PROMPTWALL]");
+    sanitized = sanitized.replace(new RegExp(escaped, "gi"), "[REMOVED BY CUSTOS]");
   }
-  sanitized = sanitized.replace(/<!--[\s\S]*?-->/g, "[REMOVED BY PROMPTWALL]");
+  sanitized = sanitized.replace(/<!--[\s\S]*?-->/g, "[REMOVED BY CUSTOS]");
 
   const score = signals.length > 0 ? 0.83 : 0.06;
   const event: SecurityEvent = {

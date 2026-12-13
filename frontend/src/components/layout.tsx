@@ -70,7 +70,7 @@ function Logo({ collapsed }: { collapsed: boolean }) {
       </div>
       {!collapsed ? (
         <div className="min-w-0">
-          <p className="truncate text-sm font-semibold tracking-tight text-ink">PromptWall</p>
+          <p className="truncate text-sm font-semibold tracking-tight text-ink">Custos</p>
           <p className="truncate text-2xs uppercase tracking-[0.14em] text-ink-faint">Security console</p>
         </div>
       ) : null}
@@ -491,7 +491,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <main className="mx-auto w-full max-w-[1440px] px-4 py-6 md:px-6 md:py-7">{children}</main>
         <footer className="mx-auto flex max-w-[1440px] flex-col gap-1 px-4 pb-8 pt-2 text-2xs text-ink-faint md:flex-row md:items-center md:justify-between md:px-6">
           <p>
-            PromptWall is a defense-in-depth layer. It reduces risk; it cannot eliminate prompt
+            Custos is a defense-in-depth layer. It reduces risk; it cannot eliminate prompt
             injection.
           </p>
           <p className="font-mono">

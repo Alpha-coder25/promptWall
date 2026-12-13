@@ -87,7 +87,7 @@ async def test_openai_sdk_receives_policy_refusal_as_normal_completion(
 
     assert completion.choices[0].finish_reason == "content_filter"
     assert completion.choices[0].message.content is not None
-    assert "PromptWall" in completion.choices[0].message.content
+    assert "Custos" in completion.choices[0].message.content
 
 
 async def test_openai_sdk_gets_clear_error_for_streaming(

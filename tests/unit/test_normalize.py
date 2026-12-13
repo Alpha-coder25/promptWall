@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import base64
 
-from promptwall.detection.normalize import (
+from custos.detection.normalize import (
     FLAG_ENCODED_VIEW,
     FLAG_MIXED_SCRIPT,
     FLAG_UNICODE_TAGS,
