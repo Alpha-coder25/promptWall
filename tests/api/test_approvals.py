@@ -101,6 +101,7 @@ async def _login(app: object, role: str) -> httpx.AsyncClient:
         "/auth/login", json={"email": ROLE_EMAILS[role], "password": DEMO_PASSWORD}
     )
     assert response.status_code == 200, response.text
+    http.headers["X-CSRF-Token"] = response.json()["csrf_token"]
     return http
 
 
@@ -478,6 +479,7 @@ async def test_another_project_cannot_decide(
             json={"email": "approver@other.test", "password": DEMO_PASSWORD},
         )
         assert login.status_code == 200, login.text
+        http.headers["X-CSRF-Token"] = login.json()["csrf_token"]
         listing = await http.get("/admin/approvals")
         assert listing.json()["approvals"] == []
         response = await _decide(

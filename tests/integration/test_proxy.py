@@ -8,12 +8,12 @@ from sqlalchemy import select
 
 from custos.storage.models import Detection, RequestMessage, RequestRecord
 from tests.conftest import (
-    ADMIN_TOKEN,
     UPSTREAM_URL,
     Tenant,
     admin_headers,
     auth_headers,
     chat_payload,
+    sign_in,
 )
 
 COMPLETION = {
@@ -200,7 +200,10 @@ async def test_upstream_unreachable_returns_clear_error(
 
 
 async def test_events_endpoint_reports_stored_decisions(
-    client: httpx.AsyncClient, tenant: Tenant, upstream: object
+    client: httpx.AsyncClient,
+    tenant: Tenant,
+    role_users: dict[str, str],
+    upstream: object,
 ) -> None:
     await client.post(
         "/v1/chat/completions",
@@ -213,10 +216,10 @@ async def test_events_endpoint_reports_stored_decisions(
         headers=auth_headers(tenant),
     )
 
+    await sign_in(client, "viewer")
     response = await client.get(
         "/admin/events",
         params={"project_id": str(tenant.project.id)},
-        headers={"Authorization": f"Bearer {ADMIN_TOKEN}"},
     )
 
     assert response.status_code == 200

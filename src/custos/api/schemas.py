@@ -115,6 +115,13 @@ class LoginRequest(BaseModel):
     password: str = Field(min_length=1, max_length=1024)
 
 
+class UserUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    role: str | None = None
+    status: str | None = None
+
+
 class AgentCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     owner: str = Field(min_length=1, max_length=200)

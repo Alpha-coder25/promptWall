@@ -10,7 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
-from custos.api.auth import AuthError, ForbiddenError
+from custos.api.auth import AuthError, CsrfError, ForbiddenError
 from custos.api.helpers import error_response
 from custos.api.routes_admin import router as admin_router
 from custos.api.routes_agents import router as agents_router
@@ -108,6 +108,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.exception_handler(ForbiddenError)
     async def forbidden_error_handler(request: Request, exc: ForbiddenError) -> JSONResponse:
         return error_response(403, str(exc), "forbidden_role", "permission_error")
+
+    @app.exception_handler(CsrfError)
+    async def csrf_error_handler(request: Request, exc: CsrfError) -> JSONResponse:
+        return error_response(403, str(exc), "csrf_failed", "permission_error")
 
     @app.exception_handler(RequestValidationError)
     async def validation_error_handler(

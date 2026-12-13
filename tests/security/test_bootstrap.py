@@ -1,7 +1,8 @@
-"""Day 9: Argon2id passwords, the bootstrap command and the legacy token.
+"""Day 9: Argon2id passwords and the bootstrap command.
 
-Done when: bootstrap creates one Org Admin and refuses a second run, and the legacy
-token is rejected outside `ENV=dev`.
+Done when: bootstrap creates one Org Admin and refuses a second run. The shared
+`ADMIN_TOKEN` no longer authenticates any route; `tests/security/test_rbac.py`
+checks that.
 """
 
 from __future__ import annotations
@@ -10,7 +11,6 @@ from pathlib import Path
 
 import httpx
 import pytest
-from pydantic import SecretStr
 from sqlalchemy import select
 
 from custos.bootstrap import BootstrapError, bootstrap
@@ -20,12 +20,10 @@ from custos.core.authn import (
     password_needs_rehash,
     verify_password,
 )
-from custos.core.config import Settings
-from custos.main import create_app
 from custos.storage.db import Database
 from custos.storage.models import AdminUser
 from custos.storage.repositories import create_admin_user
-from tests.conftest import ADMIN_TOKEN, Tenant
+from tests.conftest import Tenant
 
 PASSWORD = "first-admin-password"
 
@@ -129,50 +127,3 @@ async def test_login_replaces_a_legacy_hash(
     assert row is not None
     assert row.password_hash is not None
     assert row.password_hash.startswith("$argon2id$")
-
-
-def _settings(tmp_path: Path, *, env: str, allow_legacy: bool, name: str) -> Settings:
-    return Settings(
-        database_url=_database_url(tmp_path, name),
-        upstream_base_url="https://upstream.test/v1",
-        upstream_api_key=SecretStr("sk-test"),
-        admin_token=SecretStr(ADMIN_TOKEN),
-        log_level="CRITICAL",
-        env=env,
-        allow_legacy_admin_token=allow_legacy,
-        auto_create_schema=False,
-    )
-
-
-async def _admin_status(settings: Settings) -> int:
-    application = create_app(settings)
-    db = Database(settings.database_url)
-    await db.create_schema()
-    application.state.settings = settings
-    application.state.db = db
-    try:
-        transport = httpx.ASGITransport(app=application)
-        async with httpx.AsyncClient(transport=transport, base_url="http://gateway.test") as http:
-            response = await http.get(
-                "/admin/events", headers={"Authorization": f"Bearer {ADMIN_TOKEN}"}
-            )
-        return response.status_code
-    finally:
-        await db.close()
-
-
-async def test_the_legacy_token_is_off_by_default(tmp_path: Path) -> None:
-    settings = _settings(tmp_path, env="dev", allow_legacy=False, name="off.db")
-    assert await _admin_status(settings) == 401
-
-
-async def test_the_legacy_token_is_rejected_outside_dev(tmp_path: Path) -> None:
-    settings = _settings(tmp_path, env="prod", allow_legacy=True, name="prod.db")
-    assert settings.legacy_admin_token_enabled is False
-    assert await _admin_status(settings) == 401
-
-
-async def test_the_legacy_token_works_in_dev_when_enabled(tmp_path: Path) -> None:
-    settings = _settings(tmp_path, env="dev", allow_legacy=True, name="on.db")
-    assert settings.legacy_admin_token_enabled is True
-    assert await _admin_status(settings) == 200

@@ -29,10 +29,8 @@ class Settings(BaseSettings):
     admin_token: SecretStr
     log_level: str = "INFO"
 
-    # `dev` relaxes cookie flags. The legacy token also needs this, plus the explicit
-    # ALLOW_LEGACY_ADMIN_TOKEN=true flag. Both are required to accept it.
+    # `dev` relaxes the session cookie flags for local HTTP work.
     env: str = "prod"
-    allow_legacy_admin_token: bool = False
     session_ttl_seconds: int = Field(default=28_800, gt=0)
     # Optional. When unset, a key is derived from ADMIN_TOKEN (dev fallback).
     session_secret: SecretStr | None = None
@@ -52,11 +50,6 @@ class Settings(BaseSettings):
     @property
     def is_dev(self) -> bool:
         return self.env.lower() == "dev"
-
-    @property
-    def legacy_admin_token_enabled(self) -> bool:
-        """The shared `ADMIN_TOKEN` works only in dev and only when asked for."""
-        return self.is_dev and self.allow_legacy_admin_token
 
     @property
     def taxonomy_path(self) -> Path:

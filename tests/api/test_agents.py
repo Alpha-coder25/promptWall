@@ -23,6 +23,7 @@ async def login(
         "/auth/login", json={"email": ROLE_EMAILS[role], "password": password}
     )
     assert response.status_code == 200
+    client.headers["X-CSRF-Token"] = response.json()["csrf_token"]
     return response
 
 

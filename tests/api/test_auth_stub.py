@@ -71,8 +71,12 @@ async def test_disabled_account_cannot_sign_in(
 async def test_logout_clears_the_session(
     client: httpx.AsyncClient, role_users: dict[str, str]
 ) -> None:
-    assert (await login(client, ROLE_EMAILS["viewer"])).status_code == 200
-    logout = await client.post("/auth/logout")
+    signed_in = await login(client, ROLE_EMAILS["viewer"])
+    assert signed_in.status_code == 200
+    logout = await client.post(
+        "/auth/logout",
+        headers={"X-CSRF-Token": signed_in.json()["csrf_token"]},
+    )
     assert logout.status_code == 200
     assert logout.json() == {"ok": True}
     assert (await client.get("/auth/me")).status_code == 401

@@ -10,11 +10,14 @@ limits. Do not describe any item here as protected, complete or guaranteed.
   request a tool call and the application can run it without calling the gate.
 - **Connectors, approvals and quarantine.** No connector broker, no approval rows and no
   agent quarantine route yet.
-- **Real login, partly built.** Passwords are Argon2id (`argon2-cffi`) from Day 9, and
-  older PBKDF2 rows are replaced at the next sign-in. `python -m custos.bootstrap` creates
-  the first project and Org Admin once. CSRF is still not enforced, and the full role
-  matrix on the older admin routes lands on Day 10. Those older routes still use the shared
-  `ADMIN_TOKEN`, and only in dev with `ALLOW_LEGACY_ADMIN_TOKEN=true`.
+- **Real login, built with limits.** Passwords are Argon2id (`argon2-cffi`), and older
+  PBKDF2 rows are replaced at the next sign-in. `python -m custos.bootstrap` creates the
+  first project and Org Admin once. Every `/admin` route uses `require_role(...)`, and
+  mutations need the `X-CSRF-Token` header. The shared `ADMIN_TOKEN` still signs session
+  cookies when `SESSION_SECRET` is unset; set `SESSION_SECRET` in production.
+- **No password reset or user invitation.** An Org Admin can list users and change a
+  role or status, but cannot create a user or set a password. Only the bootstrap command
+  sets the first password.
 - **The bootstrap command needs migrated tables.** It refuses to run when an active user
   exists. Run `alembic upgrade head` first, and do not run it against a database that
   already has users.

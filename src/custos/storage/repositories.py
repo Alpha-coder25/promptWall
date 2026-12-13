@@ -13,7 +13,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any, cast
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from custos.storage.models import (
@@ -271,6 +271,32 @@ async def count_active_users(session: AsyncSession) -> int:
     return len(result.scalars().all())
 
 
+async def list_admin_users(
+    session: AsyncSession, *, project_id: uuid.UUID, limit: int = 50
+) -> list[AdminUser]:
+    result = await session.execute(
+        select(AdminUser)
+        .where(AdminUser.project_id == project_id)
+        .order_by(AdminUser.email)
+        .limit(limit)
+    )
+    return list(result.scalars().all())
+
+
+async def count_active_org_admins(
+    session: AsyncSession, *, project_id: uuid.UUID, exclude_id: uuid.UUID | None = None
+) -> int:
+    """Active Org Admins in one project, optionally ignoring one row."""
+    statement = select(func.count(AdminUser.id)).where(
+        AdminUser.project_id == project_id,
+        AdminUser.role == "org_admin",
+        AdminUser.status == "active",
+    )
+    if exclude_id is not None:
+        statement = statement.where(AdminUser.id != exclude_id)
+    return int((await session.execute(statement)).scalar_one())
+
+
 # --- Agent registry --------------------------------------------------------------------
 
 
@@ -493,9 +519,7 @@ async def get_tool_call(
     session: AsyncSession, *, project_id: uuid.UUID, tool_call_id: uuid.UUID
 ) -> ToolCall | None:
     result = await session.execute(
-        select(ToolCall).where(
-            ToolCall.project_id == project_id, ToolCall.id == tool_call_id
-        )
+        select(ToolCall).where(ToolCall.project_id == project_id, ToolCall.id == tool_call_id)
     )
     return result.scalar_one_or_none()
 
@@ -507,9 +531,7 @@ async def get_tool_calls(
     if not tool_call_ids:
         return {}
     result = await session.execute(
-        select(ToolCall).where(
-            ToolCall.project_id == project_id, ToolCall.id.in_(tool_call_ids)
-        )
+        select(ToolCall).where(ToolCall.project_id == project_id, ToolCall.id.in_(tool_call_ids))
     )
     return {call.id: call for call in result.scalars().all()}
 
@@ -518,9 +540,7 @@ async def get_approval(
     session: AsyncSession, *, project_id: uuid.UUID, approval_id: uuid.UUID
 ) -> Approval | None:
     result = await session.execute(
-        select(Approval).where(
-            Approval.project_id == project_id, Approval.id == approval_id
-        )
+        select(Approval).where(Approval.project_id == project_id, Approval.id == approval_id)
     )
     return result.scalar_one_or_none()
 

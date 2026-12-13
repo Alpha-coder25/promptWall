@@ -57,8 +57,6 @@ def settings(tmp_path: Path) -> Settings:
         admin_token=SecretStr(ADMIN_TOKEN),
         log_level="CRITICAL",
         env="dev",
-        # The older /admin routes and their tests still use the shared token.
-        allow_legacy_admin_token=True,
         config_dir=CONFIGS,
         auto_create_schema=False,
     )
@@ -178,3 +176,18 @@ def auth_headers(tenant: Tenant) -> dict[str, str]:
 
 def admin_headers() -> dict[str, str]:
     return {"Authorization": f"Bearer {ADMIN_TOKEN}"}
+
+
+def csrf_headers(token: str) -> dict[str, str]:
+    return {"X-CSRF-Token": token}
+
+
+async def sign_in(client: httpx.AsyncClient, role: str) -> str:
+    """Sign in on `client` and put the CSRF token on its default headers."""
+    response = await client.post(
+        "/auth/login", json={"email": ROLE_EMAILS[role], "password": DEMO_PASSWORD}
+    )
+    assert response.status_code == 200, response.text
+    token = str(response.json()["csrf_token"])
+    client.headers["X-CSRF-Token"] = token
+    return token

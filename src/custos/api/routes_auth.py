@@ -2,17 +2,18 @@
 
 `POST /auth/login` sets an httpOnly session cookie and returns a CSRF token. Passwords
 are Argon2id. A row with an older PBKDF2 hash is replaced at the next successful login.
-CSRF enforcement on mutating requests lands on Day 10.
+Mutating requests that carry the cookie must repeat the token in `X-CSRF-Token`;
+`logout` is one of them.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
-from custos.api.auth import current_user, session_key
+from custos.api.auth import current_user, require_csrf, session_key
 from custos.api.helpers import error_response
 from custos.api.schemas import LoginRequest
 from custos.core.authn import (
@@ -81,7 +82,7 @@ async def login(payload: LoginRequest, request: Request) -> JSONResponse:
     return response
 
 
-@router.post("/logout")
+@router.post("/logout", dependencies=[Depends(require_csrf)])
 async def logout(request: Request) -> JSONResponse:
     response = JSONResponse({"ok": True})
     response.delete_cookie(SESSION_COOKIE, path="/")

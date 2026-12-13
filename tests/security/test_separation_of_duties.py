@@ -155,6 +155,7 @@ async def test_a_second_approver_may_decide(
             json={"email": "second-approver@demo.test", "password": DEMO_PASSWORD},
         )
         assert login.status_code == 200, login.text
+        http.headers["X-CSRF-Token"] = login.json()["csrf_token"]
         me = await http.get("/auth/me")
         second_id = me.json()["user"]["id"]
         response = await _decide(

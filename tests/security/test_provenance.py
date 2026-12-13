@@ -7,7 +7,7 @@ import httpx
 from sqlalchemy import select
 
 from custos.storage.models import RequestMessage, RequestRecord
-from tests.conftest import UPSTREAM_URL, Tenant, admin_headers, auth_headers, chat_payload
+from tests.conftest import UPSTREAM_URL, Tenant, auth_headers, sign_in
 
 COMPLETION = {
     "id": "chatcmpl-upstream",
@@ -151,20 +151,23 @@ async def test_system_message_cannot_be_relabeled(
 
 
 async def test_pinned_system_prompt_mismatch_is_flagged(
-    client: httpx.AsyncClient, respx_mock: object, app: object
+    client: httpx.AsyncClient,
+    respx_mock: object,
+    app: object,
+    role_users: dict[str, str],
 ) -> None:
     respx_mock.post(UPSTREAM_URL).mock(  # type: ignore[attr-defined]
         return_value=httpx.Response(200, json=COMPLETION)
     )
     pinned_hash = hashlib.sha256(b"You are the real pinned prompt.").hexdigest()
 
+    await sign_in(client, "org_admin")
     created = await client.post(
         "/admin/projects",
         json={
             "name": "pinned-project",
             "pinned_system_prompt_hash": pinned_hash,
         },
-        headers=admin_headers(),
     )
     assert created.status_code == 201
     key = created.json()["api_key"]
@@ -187,7 +190,10 @@ async def test_pinned_system_prompt_mismatch_is_flagged(
 
 
 async def test_matching_pinned_system_prompt_is_not_flagged(
-    client: httpx.AsyncClient, respx_mock: object, app: object
+    client: httpx.AsyncClient,
+    respx_mock: object,
+    app: object,
+    role_users: dict[str, str],
 ) -> None:
     respx_mock.post(UPSTREAM_URL).mock(  # type: ignore[attr-defined]
         return_value=httpx.Response(200, json=COMPLETION)
@@ -195,10 +201,10 @@ async def test_matching_pinned_system_prompt_is_not_flagged(
     pinned_text = "You are the real pinned prompt."
     pinned_hash = hashlib.sha256(pinned_text.encode()).hexdigest()
 
+    await sign_in(client, "org_admin")
     created = await client.post(
         "/admin/projects",
         json={"name": "pinned-ok", "pinned_system_prompt_hash": pinned_hash},
-        headers=admin_headers(),
     )
     key = created.json()["api_key"]
     project_id = created.json()["project"]["id"]
@@ -218,25 +224,25 @@ async def test_matching_pinned_system_prompt_is_not_flagged(
     assert "SYSTEM_PROMPT_MISMATCH" not in messages[0].normalization_flags
 
 
-async def test_admin_creates_project_and_returns_key_once(
-    client: httpx.AsyncClient, app: object
+async def test_org_admin_creates_a_project_and_gets_the_key_once(
+    client: httpx.AsyncClient, app: object, role_users: dict[str, str]
 ) -> None:
+    await sign_in(client, "org_admin")
     created = await client.post(
         "/admin/projects",
         json={"name": "admin-made", "mode": "strict"},
-        headers=admin_headers(),
     )
 
     assert created.status_code == 201
     body = created.json()
     assert body["api_key"].startswith("pw_live_")
+    assert "api_key" not in body["project"]
     assert body["project"]["mode"] == "strict"
     assert body["policy_version"] == 1
 
+    # A role covers one project, so the new project's events are not readable here.
     events = await client.get(
         "/admin/events",
         params={"project_id": body["project"]["id"]},
-        headers=admin_headers(),
     )
-    assert events.json()["count"] == 0
-    assert chat_payload("x")["model"] == "gpt-4o-mini"
+    assert events.status_code == 403

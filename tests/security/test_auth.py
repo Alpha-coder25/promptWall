@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy import select
 
 from custos.storage.models import ApiKey
-from tests.conftest import Tenant, admin_headers, auth_headers, chat_payload
+from tests.conftest import Tenant, auth_headers, chat_payload, sign_in
 
 
 async def test_missing_key_is_rejected(client: httpx.AsyncClient) -> None:
@@ -38,7 +38,10 @@ async def test_malformed_authorization_headers_are_rejected(
 
 
 async def test_revoked_key_is_rejected(
-    client: httpx.AsyncClient, tenant: Tenant, app: object
+    client: httpx.AsyncClient,
+    tenant: Tenant,
+    app: object,
+    role_users: dict[str, str],
 ) -> None:
     db = app.state.db  # type: ignore[attr-defined]
     async with db.session() as session:
@@ -50,7 +53,8 @@ async def test_revoked_key_is_rejected(
         assert key_row is not None
         key_id = key_row.id
 
-    revoke = await client.delete(f"/admin/keys/{key_id}", headers=admin_headers())
+    await sign_in(client, "policy_admin")
+    revoke = await client.delete(f"/admin/keys/{key_id}")
     assert revoke.status_code == 200
 
     response = await client.post(

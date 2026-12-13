@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from custos.storage.models import RequestRecord
 from custos.storage.repositories import get_request, list_events
-from tests.conftest import UPSTREAM_URL, Tenant, admin_headers, auth_headers, chat_payload
+from tests.conftest import UPSTREAM_URL, Tenant, auth_headers, chat_payload, sign_in
 
 COMPLETION = {
     "id": "chatcmpl-upstream",
@@ -29,6 +29,7 @@ async def test_events_are_filtered_by_project(
     client: httpx.AsyncClient,
     tenant: Tenant,
     second_tenant: Tenant,
+    role_users: dict[str, str],
     respx_mock: object,
     app: object,
 ) -> None:
@@ -44,21 +45,20 @@ async def test_events_are_filtered_by_project(
         headers=auth_headers(second_tenant),
     )
 
+    await sign_in(client, "viewer")
     only_first = await client.get(
         "/admin/events",
         params={"project_id": str(tenant.project.id)},
-        headers=admin_headers(),
     )
-    only_second = await client.get(
+    other_project = await client.get(
         "/admin/events",
         params={"project_id": str(second_tenant.project.id)},
-        headers=admin_headers(),
     )
 
     assert only_first.json()["count"] == 1
-    assert only_second.json()["count"] == 1
     assert only_first.json()["events"][0]["project_id"] == str(tenant.project.id)
-    assert only_second.json()["events"][0]["project_id"] == str(second_tenant.project.id)
+    # A role covers one project, so another project's events are refused.
+    assert other_project.status_code == 403
 
 
 async def test_repository_queries_enforce_tenancy(

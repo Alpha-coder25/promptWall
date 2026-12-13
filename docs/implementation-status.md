@@ -1,6 +1,6 @@
 # Implementation status
 
-Verified by reading the source on **13 December 2026** (end of Day 9). This file is the source of truth
+Verified by reading the source on **13 December 2026** (end of Day 10). This file is the source of truth
 for what exists today. The Status column has exactly three values:
 
 - **Built** — the code that implements it was opened and read.
@@ -15,7 +15,7 @@ can extend rather than duplicate.
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Test suite | `.venv/Scripts/python.exe -m pytest -q` | **231 passed in 117.76s** on 13 December 2026 |
+| Test suite | `.venv/Scripts/python.exe -m pytest -q` | **252 passed in 142.55s** on 13 December 2026 |
 | Lint and types | `ruff check .` and `mypy` | Both clean on 13 December 2026 |
 | Frontend typecheck | not run in this task (documentation only) | not run |
 
@@ -81,8 +81,8 @@ The suite ran against SQLite on Python 3.13. No test count from an earlier run i
 
 | ID | Feature | Tier | Status | Evidence, or where it must be added |
 | --- | --- | --- | --- | --- |
-| F1 | Real login | M | **Built**, extend | `POST /auth/login`, `/auth/logout`, `/auth/me` set a signed httpOnly session cookie. Passwords are Argon2id via `argon2-cffi` (`core/authn.py`); a Day 3 PBKDF2 row still verifies and is replaced by an Argon2id hash at the next sign-in. `python -m custos.bootstrap` creates the first project and Org Admin and refuses a second run (`bootstrap.py`). The CSRF token is returned but not enforced until Day 10. |
-| F2 | Role permission matrix | M | **Extend** | `api/auth.py::require_role(*roles)` guards the agent and approval routes. The older `/admin` routes use the shared `ADMIN_TOKEN`, accepted only when `ENV=dev` and `ALLOW_LEGACY_ADMIN_TOKEN=true` (default false). Full role-by-endpoint matrix and CSRF enforcement land on Day 10. |
+| F1 | Real login | M | **Built**, extend | `POST /auth/login`, `/auth/logout`, `/auth/me` set a signed httpOnly session cookie. Passwords are Argon2id via `argon2-cffi` (`core/authn.py`); a Day 3 PBKDF2 row still verifies and is replaced by an Argon2id hash at the next sign-in. `python -m custos.bootstrap` creates the first project and Org Admin and refuses a second run (`bootstrap.py`). A cookie-authenticated mutation must repeat the CSRF token in `X-CSRF-Token`, or the API answers 403 `csrf_failed`. |
+| F2 | Role permission matrix | M | **Built** | `api/auth.py::require_role(*roles)` guards every `/admin` route with an explicit set from `core.rbac`. The shared `ADMIN_TOKEN` no longer authenticates any route. An Org Admin lists users and changes a role or status; the last active Org Admin cannot be demoted or disabled, and a user cannot change their own role. The matrix is in `tests/security/test_rbac.py`. |
 | F3 | Separation of duties | M | **Built**, extend | `core/separation.py` holds the two checks from `docs/TRD.md` §7. `check_approval_decider` runs in `core/approvals.py::decide_approval`, so the requester gets 409 and only the Approver role decides (`core.rbac.APPROVER_ROLES`). `check_rule_activation` refuses the author and logs `separation_bootstrap_exception` for the one-admin demo path. Tests in `tests/security/test_separation_of_duties.py`. Extend when Backend B's rules activation route calls the check. |
 | F4 | Tenants and environments | S | Extend | `projects` isolates tenants; there is no environment label or scoping. |
 
@@ -132,22 +132,23 @@ seam; `API_BASE_URL` and `IS_LIVE` exist but no function calls the network yet.
 | Audit transaction | Request, messages, detections and decision commit together. On commit failure: `fail_mode=closed` returns 503; `fail_mode=open` forwards and marks `uninspected`. | `core/pipeline.py` |
 | Policy YAML | Four configurable fields; unknown fields rejected. | `core/policy.py`, `configs/default_policy.yaml` |
 | Tenancy | Projects with SHA-256-hashed keys, issue, revoke, isolation tests. | `api/auth.py`, `tests/security/test_isolation.py` |
-| Admin auth | Dashboard login stub sets a signed session cookie; older `/admin` routes still use one shared `ADMIN_TOKEN`. | `api/auth.py`, `api/routes_auth.py` |
+| Admin auth | Login sets a signed session cookie; every `/admin` route uses `require_role`, and mutations need the CSRF header. The shared `ADMIN_TOKEN` only signs cookies when `SESSION_SECRET` is unset. | `api/auth.py`, `api/routes_auth.py`, `api/routes_admin.py` |
 | Proxy | OpenAI Chat Completions subset; `stream: true` returns 400 `unsupported_feature`. Text parts only. | `api/routes_proxy.py`, `api/schemas.py` |
 | Provider | One OpenAI-compatible adapter with a circuit breaker. | `providers/openai_compat.py` |
 | Taxonomy | Six categories mapped to ATLAS/OWASP/NIST labels. | `configs/taxonomy/atlas_owasp_nist_map.yaml` |
 | Frontend | 13 routed screens plus NotFound, fixture data, Vercel config with security headers. | `frontend/src/App.tsx`, `frontend/vercel.json` |
-| Tests | 231 passing, including unit, evasion, security, integration, OpenAI SDK compatibility, contract and new API suites. | `tests/` |
+| Tests | 252 passing, including unit, evasion, security, integration, OpenAI SDK compatibility, contract and new API suites. | `tests/` |
 
 ## Endpoints the console expects but the backend lacks
 
-Current surface on Day 7: `POST /v1/chat/completions`, `GET /healthz`, `POST /v1/gate/check`,
+Current surface on Day 10: `POST /v1/chat/completions`, `GET /healthz`, `POST /v1/gate/check`,
 `POST /v1/tools/consume`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`,
 `GET|POST /admin/agents`, `GET /admin/agents/{id}`,
 `PUT /admin/agents/{id}/permissions`, `GET /admin/approvals`,
 `POST /admin/approvals/{id}/decide`, `POST /admin/projects`,
 `POST /admin/projects/{id}/keys`, `DELETE /admin/keys/{id}`,
-`PUT /admin/projects/{id}/policy`, `GET /admin/events`.
+`PUT /admin/projects/{id}/policy`, `GET /admin/events`, `GET /admin/users`,
+`PATCH /admin/users/{id}`.
 
-Still missing: a project list, a key list, a policy `GET`, event detail, users and
+Still missing: a project list, a key list, a policy `GET`, event detail, user creation,
 sessions, alerts, quarantine and release, cursor pagination and `POST /v1/tools/report`.

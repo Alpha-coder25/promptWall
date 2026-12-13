@@ -41,7 +41,8 @@ change to the core.
 | Signed single-use authorizations | **Built** | `core/authorizations.py`, `api/routes_tools.py` |
 | Exception approvals | **Built** | `core/approvals.py`, `api/routes_approvals.py` |
 | Separation of duties | **Built** | `core/separation.py` |
-| Argon2id login, bootstrap, legacy token switch | **Built** | `core/authn.py`, `bootstrap.py`, `core/config.py` |
+| Argon2id login and one-time bootstrap | **Built** | `core/authn.py`, `bootstrap.py` |
+| Role matrix on every admin route, CSRF, user roles | **Built** | `api/auth.py`, `api/routes_admin.py`, `tests/security/test_rbac.py` |
 | Quarantine, alerts and webhooks | **New** | planned |
 | Business rules engine and domain packs | **New** | planned |
 | Tool-server registry, definition pinning and scanning | **New** | planned |

@@ -13,13 +13,14 @@ info:
     - `x-custos-status`: `built` (exists in the repository today),
       `proposed` (to be built), or `extend` (a built operation that gains fields).
     - `x-custos-role`: the platform role required, or `none` for public and
-      credential-authenticated endpoints. `any` means any signed-in user and
-      `legacy_admin` marks a built operation that still uses the shared admin token.
+      credential-authenticated endpoints. `any` means any signed-in user.
 
-    Built admin operations authenticate with the shared admin token. Proposed admin
-    operations authenticate with the session cookie and are guarded by `require_role`.
-    A proposed operation on a path that also has a built operation is marked per
-    operation, not per path.
+    Every admin operation authenticates with the session cookie and is guarded by
+    `require_role`. A mutation that carries the cookie must also send the CSRF token
+    from `/auth/login` in the `X-CSRF-Token` header, or the API answers 403 with
+    `csrf_failed`. Project keys and agent keys are not cookies, so they need no CSRF
+    token. A proposed operation on a path that also has a built operation is marked
+    per operation, not per path.
   contact:
     name: Custos
 servers:
@@ -322,9 +323,9 @@ paths:
       summary: Create a project and its first key
       description: The project key is shown once and never again.
       security:
-        - legacyAdminToken: []
+        - sessionCookie: []
       x-custos-status: built
-      x-custos-role: legacy_admin
+      x-custos-role: org_admin
       requestBody:
         required: true
         content:
@@ -349,9 +350,9 @@ paths:
       operationId: createProjectKey
       summary: Create an additional project key
       security:
-        - legacyAdminToken: []
+        - sessionCookie: []
       x-custos-status: built
-      x-custos-role: legacy_admin
+      x-custos-role: policy_admin
       parameters:
         - $ref: '#/components/parameters/ProjectId'
       requestBody:
@@ -403,9 +404,9 @@ paths:
       operationId: revokeProjectKey
       summary: Revoke a project key
       security:
-        - legacyAdminToken: []
+        - sessionCookie: []
       x-custos-status: built
-      x-custos-role: legacy_admin
+      x-custos-role: policy_admin
       parameters:
         - $ref: '#/components/parameters/KeyId'
       responses:
@@ -457,9 +458,9 @@ paths:
       summary: Create a new active policy version
       description: Deactivates the previous version. YAML travels in a JSON string.
       security:
-        - legacyAdminToken: []
+        - sessionCookie: []
       x-custos-status: built
-      x-custos-role: legacy_admin
+      x-custos-role: policy_admin
       parameters:
         - $ref: '#/components/parameters/ProjectId'
       requestBody:
@@ -487,10 +488,9 @@ paths:
       tags: [events]
       operationId: listEvents
       summary: List audit events
-      description: The built version accepts `limit` only, maximum 500, and returns no
-        cursor. The proposed extension adds filters and a cursor.
+      description: The built version reads only the caller's project and accepts
+        filters and `limit`, maximum 500. It returns no cursor.
       security:
-        - legacyAdminToken: []
         - sessionCookie: []
       x-custos-status: extend
       x-custos-role: viewer
@@ -891,7 +891,7 @@ paths:
       summary: List users in the caller's project
       security:
         - sessionCookie: []
-      x-custos-status: proposed
+      x-custos-status: built
       x-custos-role: org_admin
       parameters:
         - $ref: '#/components/parameters/Limit'
@@ -948,7 +948,7 @@ paths:
         active Org Admin cannot be demoted or disabled.
       security:
         - sessionCookie: []
-      x-custos-status: proposed
+      x-custos-status: built
       x-custos-role: org_admin
       parameters:
         - $ref: '#/components/parameters/UserId'
@@ -1358,11 +1358,7 @@ components:
       in: cookie
       name: custos_session
       description: httpOnly session cookie from POST /auth/login
-    legacyAdminToken:
-      type: http
-      scheme: bearer
-      description: Shared ADMIN_TOKEN. Built today; removed after Day 10 once RBAC and
-        real login exist, and rejected outside a development configuration.
+
 
   parameters:
     Limit:

@@ -21,9 +21,10 @@ and the session cookie is `custos_session`; the sanitizer placeholder is
 | Item | Rule |
 | --- | --- |
 | Base path | `/` for the proxy and health, `/admin` for management, `/v1` for gate and tools |
-| Auth, built | `Authorization: Bearer <project key>` for `/v1/chat/completions`. The older `/admin` routes take `Authorization: Bearer <ADMIN_TOKEN>`, and only in dev with `ALLOW_LEGACY_ADMIN_TOKEN=true` (Day 9) |
-| Auth, built for agents and approvals | httpOnly session cookie from `/auth/login`; `require_role(...)` on the agent and approval routes |
-| Auth, proposed | `require_role(...)` on every admin route, and CSRF enforcement on mutating requests (Day 10) |
+| Auth, built | `Authorization: Bearer <project key>` for `/v1/chat/completions`, and `Bearer <agent key>` for `/v1/gate/check` and `/v1/tools/consume` |
+| Auth, built for every `/admin` route | httpOnly session cookie from `/auth/login`; `require_role(...)` with an explicit set from `core.rbac` |
+| CSRF, built | A cookie-authenticated `POST`, `PUT`, `PATCH` or `DELETE` must send `X-CSRF-Token` with the value that `/auth/login` returned. A missing or wrong token gets 403 `csrf_failed`. Reads need no header, and project keys and agent keys are not cookies, so they are exempt |
+| Shared `ADMIN_TOKEN` | It signs session cookies only when `SESSION_SECRET` is unset. It no longer authenticates any route |
 | Role values | Lowercase snake_case on the wire: `viewer`, `analyst`, `approver`, `policy_admin`, `org_admin`. The console displays title case |
 | Content type | `application/json`; policy updates carry YAML in a JSON string |
 | Error body | `{"error": {"message": string, "type": string, "code": string}}` |
@@ -177,7 +178,8 @@ Stays as built. In future it sets the untrusted-context flag the gate reads.
 ## 5. Auth (built on Day 3 as a stub)
 
 `/auth/login`, `/auth/logout` and `/auth/me` exist. Passwords are PBKDF2 and the session
-cookie is signed; the plan replaces PBKDF2 with Argon2id and enforces CSRF on Days 9-10.
+cookie is signed and passwords are Argon2id. Mutations must repeat the CSRF token in
+`X-CSRF-Token`; `POST /auth/logout` is one of them.
 The `x-custos-status` for these three operations in `openapi.yaml` is now `built`.
 
 | Endpoint | Request | Response | Role |

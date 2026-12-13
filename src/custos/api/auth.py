@@ -6,9 +6,10 @@ There are three separate scopes:
 - agent keys (`cst_agent_...`) for the gate,
 - dashboard sessions (signed cookie) for `/auth` and `/admin`.
 
-The legacy shared admin token (`ADMIN_TOKEN`) stays on the older `/admin` routes. It is
-accepted only when `ENV=dev` and `ALLOW_LEGACY_ADMIN_TOKEN=true`. New routes use
-`require_role(...)`.
+Every `/admin` route uses `require_role(...)`; the Day 9 shared token path is gone.
+Mutating cookie-authenticated requests must send the `X-CSRF-Token` header that
+`/auth/login` returned. Project keys and agent keys do not use the cookie, so they are
+exempt from CSRF.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ import hmac
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from typing import Any
 
 from fastapi import Request
 
@@ -40,6 +42,14 @@ class AuthError(Exception):
 
 class ForbiddenError(Exception):
     """Authenticated, but the role may not perform the action. Renders 403."""
+
+
+class CsrfError(Exception):
+    """The session is valid, but the CSRF header is missing or wrong. Renders 403."""
+
+
+CSRF_HEADER = "x-csrf-token"
+MUTATING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
 
 @dataclass(frozen=True)
@@ -67,10 +77,6 @@ def _bearer_token(request: Request) -> str | None:
     if scheme.lower() != "bearer" or not token.strip():
         return None
     return token.strip()
-
-
-def _constant_time_equals(left: str, right: str) -> bool:
-    return hmac.compare_digest(left.encode("utf-8"), right.encode("utf-8"))
 
 
 def session_key(settings: Settings) -> bytes:
@@ -123,18 +129,8 @@ async def require_project(request: Request) -> ProjectContext:
         )
 
 
-async def require_admin(request: Request) -> None:
-    """Legacy shared-token gate. Off unless dev mode opts in."""
-    settings = request.app.state.settings
-    if not settings.legacy_admin_token_enabled:
-        raise AuthError("invalid credentials")
-    token = _bearer_token(request)
-    if token is None or not _constant_time_equals(token, settings.admin_token.get_secret_value()):
-        raise AuthError("invalid credentials")
-
-
-async def current_user(request: Request) -> UserContext:
-    """Resolve the signed session cookie to an active user."""
+def _session_payload(request: Request) -> dict[str, Any]:
+    """Decode the session cookie, or raise the generic 401."""
     settings: Settings = request.app.state.settings
     token = request.cookies.get(SESSION_COOKIE)
     if not token:
@@ -142,6 +138,28 @@ async def current_user(request: Request) -> UserContext:
     payload = read_session(token, session_key(settings))
     if payload is None:
         raise AuthError("invalid credentials")
+    return payload
+
+
+def check_csrf(request: Request) -> None:
+    """Refuse a cookie-authenticated mutation without the matching CSRF header."""
+    if request.method.upper() not in MUTATING_METHODS:
+        return
+    payload = _session_payload(request)
+    supplied = request.headers.get(CSRF_HEADER, "")
+    expected = payload["csrf"]
+    if not supplied or not hmac.compare_digest(supplied.encode("utf-8"), expected.encode("utf-8")):
+        raise CsrfError("The CSRF token is missing or wrong.")
+
+
+async def require_csrf(request: Request) -> None:
+    """FastAPI dependency for a cookie-authenticated mutation outside `require_role`."""
+    check_csrf(request)
+
+
+async def current_user(request: Request) -> UserContext:
+    """Resolve the signed session cookie to an active user."""
+    payload = _session_payload(request)
     try:
         user_id = uuid.UUID(payload["sub"])
     except ValueError:
@@ -168,6 +186,7 @@ def require_role(*allowed: str) -> RoleDependency:
     """FastAPI dependency factory. Use explicit role sets from `core.rbac`."""
 
     async def dependency(request: Request) -> UserContext:
+        check_csrf(request)
         user = await current_user(request)
         if not role_allows(user.role, allowed):
             raise ForbiddenError(f"Role '{user.role}' may not perform this action.")
