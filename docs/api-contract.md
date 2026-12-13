@@ -106,16 +106,26 @@ approvals, alerts or cursor pagination. The new endpoints below close them.
 Called by the agent or SDK before acting. Idempotency: required; the same
 `Idempotency-Key` returns the same decision and authorization.
 
-Status: **built on Day 4**. The route is `api/routes_gate.py`; the decision and the
-record are written in one transaction by `core/gate.py`. The default decision is deny.
+Status: **built on Day 4, idempotency enforced on Day 5, authorization issued on
+Day 6**. The route is
+`api/routes_gate.py`; the decision, the record and the idempotency row are written in one
+transaction by `core/gate.py`. The default decision is deny. The `Idempotency-Key` header
+is required: a repeat of the same request returns the stored response with
+`X-Custos-Replay: true` and writes no second `tool_calls` row; a changed request under the
+same key returns 409 `conflict`; a record older than 24 hours is replaced.
 Effective authority (`core/authority.py`) intersects the agent grants, the requester
 profile scopes and the task scope. Rules go through `core/gate.py::evaluate_rules`,
 which calls `core/rules.py` when Backend B ships it and otherwise allows.
-Not built yet: the authorization object (Day 6) and the approval request (Day 7), so
-`authorization` and `approval_request` are `null`. The tool-server and definition-hash
-checks (steps 2 and 3 of `docs/TRD.md` §3) need the tool registry from Day 6.
-`Idempotency-Key` is accepted but not enforced: a repeat is decided again. The
-`untrusted_content` flag is recorded and ignored until Day 12.
+An allowed call returns `authorization: {token, kind, expires_at}`. The token is signed
+with the project key and binds the tenant, the agent, the tool call, the tool name and
+the argument hash. Its nonce is written to `tool_authorizations` with the tool call, so
+a retry of the same `Idempotency-Key` returns the same token.
+Not built yet: the approval request (Day 7), so `approval_request` is `null`. The
+definition-hash check (step 3 of `docs/TRD.md` §3) uses a local stub until Backend B
+ships `core.tool_integrity.verify`: the stub blocks a registered definition whose current
+hash differs from its pinned hash and marks it `blocked`, but it cannot block a tool that
+has no definition row.
+The `untrusted_content` flag is recorded and ignored until Day 12.
 
 | Request field | Type | Required | Meaning |
 | --- | --- | --- | --- |
@@ -130,9 +140,10 @@ approval_request?}`. `decision` is `allow`, `deny` or `needs_approval`.
 
 | Error | When |
 | --- | --- |
+| 400 `invalid_request` | `Idempotency-Key` missing or longer than 200 characters |
 | 401 `invalid_api_key` | Unknown or disabled agent |
 | 403 `forbidden_role` | Requester scope does not cover the tool |
-| 409 `conflict` | Changed arguments for the same idempotency key |
+| 409 `conflict` | Changed request for the same idempotency key |
 | 422 `rule_invalid` | A matching rule is broken (should not be active) |
 | 503 `inspection_unavailable` | Cannot record the decision; fail closed |
 
@@ -141,9 +152,15 @@ Pagination: none.
 ### 4.2 `POST /v1/tools/consume` — connector credential
 
 Burns an authorization atomically. Request: `{authorization, tool, arguments_hash}`.
-Response 200: `{consumed_at, execution_id}`. Errors: 409 `conflict` for a replay or
-changed arguments, 410 `expired`. Idempotency: the authorization nonce is the key; a second
-consume is a replay and is refused.
+Response 200: `{consumed_at, execution_id}`. Errors: 401 `invalid_api_key` for a bad or
+unknown token, or a token from another project; 409 `conflict` for a replay, a changed
+tool or changed arguments; 410 `expired`. Idempotency: the authorization nonce is the key;
+a second consume is a replay and is refused.
+
+Status: **built on Day 6** in `api/routes_tools.py` and `core/authorizations.py`. The
+connector authenticates with its project key. The consume is one conditional update on
+`status = 'issued'`, so two connectors that race on one token cannot both win. The
+`execution_id` is a fresh UUID; the report route that stores it is still proposed.
 
 ### 4.3 `POST /v1/tools/report` — connector credential
 

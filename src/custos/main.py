@@ -17,6 +17,7 @@ from custos.api.routes_agents import router as agents_router
 from custos.api.routes_auth import router as auth_router
 from custos.api.routes_gate import router as gate_router
 from custos.api.routes_proxy import router as proxy_router
+from custos.api.routes_tools import router as tools_router
 from custos.api.schemas import ApiError
 from custos.core.config import Settings, get_settings
 from custos.detection.taxonomy import load_taxonomy, seed_taxonomy
@@ -120,6 +121,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth_router)
     app.include_router(agents_router)
     app.include_router(gate_router)
+    app.include_router(tools_router)
     app.include_router(admin_router)
 
     @app.get("/healthz")

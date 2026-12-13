@@ -11,7 +11,7 @@ import hashlib
 import secrets
 import uuid
 from datetime import UTC, datetime
-from typing import cast
+from typing import Any, cast
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,11 +21,13 @@ from custos.storage.models import (
     Agent,
     AgentPermission,
     ApiKey,
+    IdempotencyKey,
     Policy,
     Project,
     RequesterProfile,
     RequestRecord,
     ToolCall,
+    ToolDefinition,
 )
 
 KEY_PREFIX = "pw_live_"
@@ -431,6 +433,59 @@ async def upsert_requester_profile(
         profile.operator_role = operator_role
     await session.flush()
     return profile
+
+
+async def find_idempotency_key(
+    session: AsyncSession,
+    *,
+    project_id: uuid.UUID,
+    endpoint: str,
+    key: str,
+) -> IdempotencyKey | None:
+    result = await session.execute(
+        select(IdempotencyKey).where(
+            IdempotencyKey.project_id == project_id,
+            IdempotencyKey.endpoint == endpoint,
+            IdempotencyKey.key == key,
+        )
+    )
+    return result.scalar_one_or_none()
+
+
+async def save_idempotency_key(
+    session: AsyncSession,
+    *,
+    project_id: uuid.UUID,
+    endpoint: str,
+    key: str,
+    request_hash: str,
+    status_code: int,
+    response: dict[str, Any],
+    expires_at: datetime,
+) -> IdempotencyKey:
+    """Add the stored result. Does not commit; the caller commits with its own work."""
+    record = IdempotencyKey(
+        project_id=project_id,
+        endpoint=endpoint,
+        key=key,
+        request_hash=request_hash,
+        status_code=status_code,
+        response_json=response,
+        expires_at=expires_at,
+    )
+    session.add(record)
+    await session.flush()
+    return record
+
+
+async def list_tool_definitions(
+    session: AsyncSession, *, project_id: uuid.UUID
+) -> list[ToolDefinition]:
+    """Every registered definition in the project. The gate checks the pinned hash."""
+    result = await session.execute(
+        select(ToolDefinition).where(ToolDefinition.project_id == project_id)
+    )
+    return list(result.scalars().all())
 
 
 async def recent_agent_decisions(

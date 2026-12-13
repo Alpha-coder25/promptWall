@@ -115,7 +115,9 @@ paths:
       summary: Decide a proposed action
       description: Called by the agent or SDK before acting. Default deny. An allowed call
         returns a signed single-use authorization; a held call returns an approval request.
-        `Idempotency-Key` is accepted; a repeat is decided again until Day 8.
+        `Idempotency-Key` is required. A repeat of the same request returns the first
+        decision with the `X-Custos-Replay` header set to `true`; a changed request
+        returns 409.
       security:
         - agentKey: []
       x-custos-status: built
@@ -155,7 +157,7 @@ paths:
         replay and is refused. The connector must call this before acting.
       security:
         - connectorKey: []
-      x-custos-status: proposed
+      x-custos-status: built
       x-custos-role: none
       requestBody:
         required: true

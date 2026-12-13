@@ -1,10 +1,12 @@
 """Gate API: `POST /v1/gate/check`.
 
 The caller is an agent, authenticated by its agent key. The gate decides and records
-the call in one transaction. An allowed call gets no authorization token yet; Day 6
-adds signed single-use authorizations.
+the call in one transaction. An allowed call also gets a signed single-use
+authorization, which the connector burns at `POST /v1/tools/consume`.
 
-`Idempotency-Key` is accepted but not enforced yet; a repeat call is decided again.
+`Idempotency-Key` is required. A repeat of the same request returns the first decision
+with `X-Custos-Replay: true` and records no second call. A changed request under the
+same key returns 409 `conflict`.
 """
 
 from __future__ import annotations
@@ -17,7 +19,14 @@ from fastapi.responses import JSONResponse
 from custos.api.auth import AgentContext, require_agent
 from custos.api.helpers import error_response
 from custos.api.schemas import GateCheckRequest
-from custos.core.gate import CallContext, GateCall, GateRecordingError, check_action
+from custos.core.authorizations import authorization_key
+from custos.core.gate import (
+    CallContext,
+    GateCall,
+    GateRecordingError,
+    IdempotencyConflict,
+    check_action,
+)
 
 router = APIRouter(prefix="/v1/gate", tags=["gate"])
 
@@ -28,7 +37,24 @@ async def check_gate(
     request: Request,
     agent: Annotated[AgentContext, Depends(require_agent)],
 ) -> JSONResponse:
+    idempotency_key = (request.headers.get("Idempotency-Key") or "").strip()
+    if not idempotency_key:
+        return error_response(
+            400,
+            "The Idempotency-Key header is required.",
+            "invalid_request",
+            "invalid_request_error",
+        )
+    if len(idempotency_key) > 200:
+        return error_response(
+            400,
+            "The Idempotency-Key header is too long.",
+            "invalid_request",
+            "invalid_request_error",
+        )
+
     db = request.app.state.db
+    secret = authorization_key(request.app.state.settings)
     call = GateCall(
         tool=payload.tool,
         arguments=payload.arguments,
@@ -50,7 +76,16 @@ async def check_gate(
                 project_id=agent.project_id,
                 agent_id=agent.agent_id,
                 call=call,
+                idempotency_key=idempotency_key,
+                authorization_secret=secret,
             )
+    except IdempotencyConflict:
+        return error_response(
+            409,
+            "This Idempotency-Key was used for a different request.",
+            "conflict",
+            "invalid_request_error",
+        )
     except GateRecordingError:
         # Fail closed: no record means no decision.
         return error_response(
@@ -60,13 +95,5 @@ async def check_gate(
             "server_error",
         )
 
-    return JSONResponse(
-        {
-            "decision": outcome.decision,
-            "reason": outcome.reason,
-            "tool_call_id": str(outcome.tool_call_id),
-            "matched_rule_ids": outcome.matched_rule_ids,
-            "authorization": None,
-            "approval_request": None,
-        }
-    )
+    headers = {"X-Custos-Replay": "true"} if outcome.replayed else None
+    return JSONResponse(outcome.to_response(), headers=headers)

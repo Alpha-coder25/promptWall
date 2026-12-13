@@ -1,6 +1,6 @@
 # Implementation status
 
-Verified by reading the source on **13 December 2026** (end of Day 4). This file is the source of truth
+Verified by reading the source on **13 December 2026** (end of Day 6). This file is the source of truth
 for what exists today. The Status column has exactly three values:
 
 - **Built** — the code that implements it was opened and read.
@@ -15,7 +15,7 @@ can extend rather than duplicate.
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Test suite | `.venv/Scripts/python.exe -m pytest -q` | **185 passed in 77.88s** on 13 December 2026 |
+| Test suite | `.venv/Scripts/python.exe -m pytest -q` | **201 passed in 55.44s** on 13 December 2026 |
 | Lint and types | `ruff check .` and `mypy` | Both clean on 13 December 2026 |
 | Frontend typecheck | not run in this task (documentation only) | not run |
 
@@ -27,9 +27,9 @@ The suite ran against SQLite on Python 3.13. No test count from an earlier run i
 | --- | --- | --- | --- | --- |
 | A1 | Agent registry | M | **Built** | `api/routes_agents.py`: create (key shown once), list and detail, scoped to the caller's project. Agent keys (`cst_agent_`) resolve in `storage/repositories.py::resolve_agent_key`; `api/auth.py::require_agent` returns 401 for an unknown or disabled key. |
 | A2 | Permission grants | M | **Built** | `PUT /admin/agents/{id}/permissions` supersedes the current grants and keeps history. `core/gate.py` reads the active grants on every gate call. |
-| A3 | Gate check API | M | **Built** | `POST /v1/gate/check` in `api/routes_gate.py`, authenticated by an agent key. `core/gate.py` decides and writes the `tool_calls` row in one transaction; a write failure returns 503. Default deny. No authorization token yet (Day 6) and no approval request yet (Day 7). |
-| A4 | Effective-authority check | M | **Built** | `core/authority.py` intersects agent grants, requester profile scopes and task scope. Tests in `tests/security/test_gate_authority.py` prove that an ungranted tool is denied, a high-role requester cannot widen the agent, and a narrow task scope blocks a granted tool. The tool-server and definition-hash checks still wait for Day 6. |
-| A5 | Signed single-use authorizations | M | New | No signing, nonce or consumption code anywhere under `src/`. |
+| A3 | Gate check API | M | **Built** | `POST /v1/gate/check` in `api/routes_gate.py`, authenticated by an agent key. `core/gate.py` decides and writes the `tool_calls` row and the idempotency row in one transaction; a write failure returns 503. Default deny. The `Idempotency-Key` header is required; a repeat returns the first decision with `X-Custos-Replay: true`, a changed request returns 409. An allowed call also returns a signed single-use authorization. No approval request yet (Day 7). |
+| A4 | Effective-authority check | M | **Built** | `core/authority.py` intersects agent grants, requester profile scopes and task scope. Tests in `tests/security/test_gate_authority.py` prove that an ungranted tool is denied, a high-role requester cannot widen the agent, and a narrow task scope blocks a granted tool. The definition-hash check is a local stub until Backend B ships `core.tool_integrity.verify`; see A5 and `docs/limitations.md`. |
+| A5 | Signed single-use authorizations | M | **Built**, extend | `core/authorizations.py` signs with HMAC-SHA256 and binds tenant, agent, tool call, tool name and argument hash. The gate writes the nonce to `tool_authorizations` with the tool call. `POST /v1/tools/consume` in `api/routes_tools.py` burns it with one conditional update. Tests in `tests/security/test_authorizations.py`: replay, changed arguments, expired token, tampered token, another project, changed definition hash. Extend when B ships `core.tool_integrity.verify`. |
 | A6 | Connector and credential broker | M | New | No `connectors/` package. Upstream credentials are process-wide in `core/config.py`. |
 | A7 | Exception approvals | M | New | No `approvals` table or route. The console has a fixture-only Approvals screen. |
 | A8 | Block, halt, quarantine | M | New | `sessions.status` has a `quarantined` value, but nothing sets it and it is not per agent. |
@@ -137,7 +137,7 @@ seam; `API_BASE_URL` and `IS_LIVE` exist but no function calls the network yet.
 | Provider | One OpenAI-compatible adapter with a circuit breaker. | `providers/openai_compat.py` |
 | Taxonomy | Six categories mapped to ATLAS/OWASP/NIST labels. | `configs/taxonomy/atlas_owasp_nist_map.yaml` |
 | Frontend | 13 routed screens plus NotFound, fixture data, Vercel config with security headers. | `frontend/src/App.tsx`, `frontend/vercel.json` |
-| Tests | 185 passing, including unit, evasion, security, integration, OpenAI SDK compatibility, contract and new API suites. | `tests/` |
+| Tests | 201 passing, including unit, evasion, security, integration, OpenAI SDK compatibility, contract and new API suites. | `tests/` |
 
 ## Endpoints the console expects but the backend lacks
 

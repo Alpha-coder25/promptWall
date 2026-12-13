@@ -1,22 +1,23 @@
 # Known limitations
 
-Checked against the code on **8 December 2026**. This file is the source of truth for
+Checked against the code on **13 December 2026**. This file is the source of truth for
 limits. Do not describe any item here as protected, complete or guaranteed.
 
 ## 1. What is not built
 
-- **The action gate.** The agent registry and permission grants exist (`/admin/agents`),
-  but nothing intercepts a tool call. A model can still request a tool call and the
-  application can still run it unchecked.
-- **Signed authorizations, connectors, approvals and quarantine.** No enforcement path
-  exists outside the LLM proxy.
+- **The action gate exists as an API, not as an interceptor.** `POST /v1/gate/check`,
+  signed authorizations and `POST /v1/tools/consume` are built, but a model can still
+  request a tool call and the application can run it without calling the gate.
+- **Connectors, approvals and quarantine.** No connector broker, no approval rows and no
+  agent quarantine route yet.
 - **Real login.** The Day 3 login stub signs a session cookie with PBKDF2 passwords, and
   `require_role(...)` guards the new agent routes. CSRF is not enforced, Argon2id and the
   full role matrix on the older admin routes are not in place, and those routes still use
   the shared `ADMIN_TOKEN`.
 - **Alerts and webhooks.** No alert table, route or delivery.
-- **Tool-server registry, pinning and scanning.** No outbound fetch, no SSRF guard, no
-  definition hashes.
+- **Tool-server registry, pinning and scanning.** The tables exist and the gate compares
+  a registered definition with its pinned hash, but there is no outbound fetch, no SSRF
+  guard, no scan and no route to register a server or approve a definition.
 - **Business-defined rules.** Policy YAML supports mode, refusal text, placeholder and
   thresholds only.
 - **Classifiers, LLM judge, evaluation harness, streaming, output inspection, extra
@@ -87,14 +88,24 @@ These apply once the new features exist. They must be repeated beside the matchi
 - **Requester identity is asserted by the calling application.** Custos does not prove
   it unless the caller signs it. Effective authority limits the damage but does not remove
   the risk.
-- **The gate allows without an authorization token yet.** `POST /v1/gate/check` returns
-  a decision, but the signed single-use authorization lands on Day 6. A connector cannot
-  be forced to present a token until then.
-- **The gate does not check the tool server or the definition hash yet.** Those are steps
-  2 and 3 of effective authority and need the tool registry from Day 6. Today the gate
-  checks the agent status, the grant, the requester scope and the task scope only.
-- **`Idempotency-Key` is not enforced on the gate.** A repeat call is decided again and
-  writes a second `tool_calls` row.
+- **An unregistered tool is not blocked.** The gate blocks a registered definition whose
+  hash differs from its pinned hash and marks that definition `blocked`. When no
+  `tool_definitions` row matches the tool, the local stub passes: registry-wide blocking
+  needs Backend B's `core.tool_integrity.verify`. Step 2 (registered and approved server)
+  is therefore not enforced yet.
+- **The authorization lifetime is a local default.** Normal authorizations live five
+  minutes (`core/authorizations.py::NORMAL_TTL`) until `docs/open-questions.md` fixes the
+  value. Exception authorizations exist in the model but no route issues one.
+- **A consume is not idempotent, by design.** A connector that loses the response to a
+  successful consume cannot replay it: the token is already `consumed`, so the retry
+  returns 409. The connector must treat 409 after a lost response as success.
+- **`execution_id` is not stored.** `POST /v1/tools/consume` returns a fresh UUID, but
+  nothing stores it until `POST /v1/tools/report` is built.
+- **The gate stores the idempotency row but nothing clears old rows.** A record expires
+  after 24 hours and is replaced on the next call with the same key, but no job deletes
+  expired rows from `idempotency_keys`.
+- **`Idempotency-Key` is enforced on the gate only.** The agent create and permission
+  routes accept the header and ignore it.
 - **The untrusted-content flag is recorded, not enforced.** The gate stores
   `context.untrusted_content` in the rule payload and ignores it until Day 12.
 - **A held call has no approval row yet.** `needs_approval` is a valid decision, but

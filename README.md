@@ -37,7 +37,7 @@ change to the core.
 | Taxonomy mapping to ATLAS, OWASP and NIST | **Built** | `configs/taxonomy/` |
 | React security console on fixture data | **Extend** | `frontend/` |
 | Agent registry and permission grants | **Built** | `src/custos/api/routes_agents.py` |
-| Action gate and effective authority | **Built** | `core/gate.py`, `core/authority.py` |
+| Action gate, effective authority and idempotent decisions | **Built** | `core/gate.py`, `core/authority.py` |
 | Signed single-use authorizations | **New** | planned |
 | Approvals, quarantine, alerts and webhooks | **New** | planned |
 | Business rules engine and domain packs | **New** | planned |
@@ -90,15 +90,18 @@ ruff check . && ruff format --check . && mypy && pytest
 ```
 
 What was actually verified on 13 December 2026: the test suite was run in the existing
-virtual environment and reported **185 passed in 77.88s** on SQLite. The other commands
+virtual environment and reported **201 passed in 55.44s** on SQLite. The other commands
 above exist in the repository but were not executed in this documentation pass. The Docker
 Compose stack was not started, so `docker compose up --build` is **not yet verified**.
 
-The OpenAI-compatible proxy and `POST /v1/gate/check` are the two request paths today.
+The OpenAI-compatible proxy, `POST /v1/gate/check` and `POST /v1/tools/consume` are the
+request paths today.
 Create a project with the admin token to get a key, then point an OpenAI client at `/v1`.
 Create an agent with `POST /admin/agents`, grant it tools, and call the gate with the agent
-key. `GET /healthz` reports API status and database connectivity. The gate returns a
-decision but no authorization token yet (Day 6).
+key and send an `Idempotency-Key` header: the gate requires it, so a retry gets the first
+decision and a changed request with the same key gets 409. An allowed call returns a
+signed authorization; present it to `POST /v1/tools/consume` with the project key, and it
+burns once. `GET /healthz` reports API status and database connectivity.
 
 ## Repository layout
 
@@ -106,7 +109,7 @@ decision but no authorization token yet (Day 6).
 src/custos/
   api/         proxy and admin routes, auth, schemas
   core/        config, context, channels, policy, pipeline, scoring, decision,
-               gate, authority, authn, rbac
+               gate, authority, authorizations, authn, rbac
   detection/   normalize, heuristics, sanitizer, taxonomy
   providers/   OpenAI-compatible adapter with a circuit breaker
   storage/     models, repositories, migrations

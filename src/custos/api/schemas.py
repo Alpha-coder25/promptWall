@@ -158,6 +158,14 @@ class GateContextIn(BaseModel):
     data_scope: list[str] = Field(default_factory=list)
 
 
+class ToolConsumeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    authorization: str = Field(min_length=1, max_length=4096)
+    tool: str = Field(min_length=1, max_length=200)
+    arguments_hash: str = Field(min_length=1, max_length=64)
+
+
 class GateCheckRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
