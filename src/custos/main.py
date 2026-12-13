@@ -14,6 +14,7 @@ from custos.api.auth import AuthError, ForbiddenError
 from custos.api.helpers import error_response
 from custos.api.routes_admin import router as admin_router
 from custos.api.routes_agents import router as agents_router
+from custos.api.routes_approvals import router as approvals_router
 from custos.api.routes_auth import router as auth_router
 from custos.api.routes_gate import router as gate_router
 from custos.api.routes_proxy import router as proxy_router
@@ -120,6 +121,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(proxy_router)
     app.include_router(auth_router)
     app.include_router(agents_router)
+    app.include_router(approvals_router)
     app.include_router(gate_router)
     app.include_router(tools_router)
     app.include_router(admin_router)

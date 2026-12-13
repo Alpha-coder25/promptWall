@@ -108,8 +108,11 @@ These apply once the new features exist. They must be repeated beside the matchi
   routes accept the header and ignore it.
 - **The untrusted-content flag is recorded, not enforced.** The gate stores
   `context.untrusted_content` in the rule payload and ignores it until Day 12.
-- **A held call has no approval row yet.** `needs_approval` is a valid decision, but
-  `approval_request` is `null` until Day 7.
+- **Approvals expire after 30 minutes.** The lifetime is a local default, not a
+  decision. Nothing notifies an Approver, and no job marks a stale row `expired` until
+  someone tries to decide it.
+- **An approval does not replay the held call.** The exception token lets the connector
+  run the action; the agent must call the gate again for a new decision.
 - **Bypass is detected, not prevented.** A connector that skips the consume call can act;
   the platform raises an alert afterwards.
 - **No output inspection.** Model responses are not checked for secrets, canaries, PII or

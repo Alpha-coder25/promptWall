@@ -823,7 +823,7 @@ paths:
       summary: List approval requests
       security:
         - sessionCookie: []
-      x-custos-status: proposed
+      x-custos-status: built
       x-custos-role: viewer
       parameters:
         - name: status
@@ -855,7 +855,7 @@ paths:
         cannot approve.
       security:
         - sessionCookie: []
-      x-custos-status: proposed
+      x-custos-status: built
       x-custos-role: approver
       parameters:
         - $ref: '#/components/parameters/ApprovalId'

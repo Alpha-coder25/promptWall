@@ -1,6 +1,6 @@
 # Implementation status
 
-Verified by reading the source on **13 December 2026** (end of Day 6). This file is the source of truth
+Verified by reading the source on **13 December 2026** (end of Day 7). This file is the source of truth
 for what exists today. The Status column has exactly three values:
 
 - **Built** — the code that implements it was opened and read.
@@ -15,7 +15,7 @@ can extend rather than duplicate.
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Test suite | `.venv/Scripts/python.exe -m pytest -q` | **201 passed in 55.44s** on 13 December 2026 |
+| Test suite | `.venv/Scripts/python.exe -m pytest -q` | **214 passed in 120.08s** on 13 December 2026 |
 | Lint and types | `ruff check .` and `mypy` | Both clean on 13 December 2026 |
 | Frontend typecheck | not run in this task (documentation only) | not run |
 
@@ -27,11 +27,11 @@ The suite ran against SQLite on Python 3.13. No test count from an earlier run i
 | --- | --- | --- | --- | --- |
 | A1 | Agent registry | M | **Built** | `api/routes_agents.py`: create (key shown once), list and detail, scoped to the caller's project. Agent keys (`cst_agent_`) resolve in `storage/repositories.py::resolve_agent_key`; `api/auth.py::require_agent` returns 401 for an unknown or disabled key. |
 | A2 | Permission grants | M | **Built** | `PUT /admin/agents/{id}/permissions` supersedes the current grants and keeps history. `core/gate.py` reads the active grants on every gate call. |
-| A3 | Gate check API | M | **Built** | `POST /v1/gate/check` in `api/routes_gate.py`, authenticated by an agent key. `core/gate.py` decides and writes the `tool_calls` row and the idempotency row in one transaction; a write failure returns 503. Default deny. The `Idempotency-Key` header is required; a repeat returns the first decision with `X-Custos-Replay: true`, a changed request returns 409. An allowed call also returns a signed single-use authorization. No approval request yet (Day 7). |
+| A3 | Gate check API | M | **Built** | `POST /v1/gate/check` in `api/routes_gate.py`, authenticated by an agent key. `core/gate.py` decides and writes the `tool_calls` row and the idempotency row in one transaction; a write failure returns 503. Default deny. The `Idempotency-Key` header is required; a repeat returns the first decision with `X-Custos-Replay: true`, a changed request returns 409. An allowed call also returns a signed single-use authorization. A held call creates a pending approval and returns `approval_request`. |
 | A4 | Effective-authority check | M | **Built** | `core/authority.py` intersects agent grants, requester profile scopes and task scope. Tests in `tests/security/test_gate_authority.py` prove that an ungranted tool is denied, a high-role requester cannot widen the agent, and a narrow task scope blocks a granted tool. The definition-hash check is a local stub until Backend B ships `core.tool_integrity.verify`; see A5 and `docs/limitations.md`. |
 | A5 | Signed single-use authorizations | M | **Built**, extend | `core/authorizations.py` signs with HMAC-SHA256 and binds tenant, agent, tool call, tool name and argument hash. The gate writes the nonce to `tool_authorizations` with the tool call. `POST /v1/tools/consume` in `api/routes_tools.py` burns it with one conditional update. Tests in `tests/security/test_authorizations.py`: replay, changed arguments, expired token, tampered token, another project, changed definition hash. Extend when B ships `core.tool_integrity.verify`. |
 | A6 | Connector and credential broker | M | New | No `connectors/` package. Upstream credentials are process-wide in `core/config.py`. |
-| A7 | Exception approvals | M | New | No `approvals` table or route. The console has a fixture-only Approvals screen. |
+| A7 | Exception approvals | M | **Built** | `core/approvals.py` creates one pending approval per held call, bound to the argument hash, and decides it. `api/routes_approvals.py` serves `GET /admin/approvals` (any role) and `POST /admin/approvals/{id}/decide` (Approver only). An approval issues a signed `exception` authorization that expires with the approval and is burned at `/v1/tools/consume`. Tests in `tests/api/test_approvals.py`. Backend B calls `core.approvals.create_request` for its rug-pull flow. |
 | A8 | Block, halt, quarantine | M | New | `sessions.status` has a `quarantined` value, but nothing sets it and it is not per agent. |
 | A9 | Bypass detection | S | New | No authorization records exist, so nothing can be matched or left unconsumed. |
 
@@ -83,7 +83,7 @@ The suite ran against SQLite on Python 3.13. No test count from an earlier run i
 | --- | --- | --- | --- | --- |
 | F1 | Real login | M | **Extend** | Day 3 stub: `POST /auth/login`, `/auth/logout`, `/auth/me` set a signed httpOnly session cookie. Passwords use PBKDF2-HMAC-SHA256 (`core/authn.py`), not yet Argon2id. CSRF token is returned but not enforced. `core/rbac.py` has the five roles. Days 9-10 add Argon2id, CSRF enforcement and the bootstrap CLI. |
 | F2 | Role permission matrix | M | **Extend** | `api/auth.py::require_role(*roles)` guards the new agent routes. The older `/admin` routes still use the shared `ADMIN_TOKEN`. Full role-by-endpoint matrix lands on Day 10. |
-| F3 | Separation of duties | M | New | No approvals and no rule-activation path, so nothing to separate. |
+| F3 | Separation of duties | M | Extend | Deciding an approval refuses the requester on the same row (409), and only the Approver role decides. Rule activation has no author check until Day 8. |
 | F4 | Tenants and environments | S | Extend | `projects` isolates tenants; there is no environment label or scoping. |
 
 ## G. Alerts and audit
@@ -137,15 +137,17 @@ seam; `API_BASE_URL` and `IS_LIVE` exist but no function calls the network yet.
 | Provider | One OpenAI-compatible adapter with a circuit breaker. | `providers/openai_compat.py` |
 | Taxonomy | Six categories mapped to ATLAS/OWASP/NIST labels. | `configs/taxonomy/atlas_owasp_nist_map.yaml` |
 | Frontend | 13 routed screens plus NotFound, fixture data, Vercel config with security headers. | `frontend/src/App.tsx`, `frontend/vercel.json` |
-| Tests | 201 passing, including unit, evasion, security, integration, OpenAI SDK compatibility, contract and new API suites. | `tests/` |
+| Tests | 214 passing, including unit, evasion, security, integration, OpenAI SDK compatibility, contract and new API suites. | `tests/` |
 
 ## Endpoints the console expects but the backend lacks
 
-Current surface on Day 3: `POST /v1/chat/completions`, `GET /healthz`, `POST /auth/login`,
-`POST /auth/logout`, `GET /auth/me`, `GET|POST /admin/agents`,
-`GET /admin/agents/{id}`, `PUT /admin/agents/{id}/permissions`, `POST /admin/projects`,
+Current surface on Day 7: `POST /v1/chat/completions`, `GET /healthz`, `POST /v1/gate/check`,
+`POST /v1/tools/consume`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`,
+`GET|POST /admin/agents`, `GET /admin/agents/{id}`,
+`PUT /admin/agents/{id}/permissions`, `GET /admin/approvals`,
+`POST /admin/approvals/{id}/decide`, `POST /admin/projects`,
 `POST /admin/projects/{id}/keys`, `DELETE /admin/keys/{id}`,
 `PUT /admin/projects/{id}/policy`, `GET /admin/events`.
 
-Still missing: a project list, a key list, a policy `GET`, event detail, sessions,
-approvals, alerts, cursor pagination and every gate and tool route.
+Still missing: a project list, a key list, a policy `GET`, event detail, users and
+sessions, alerts, quarantine and release, cursor pagination and `POST /v1/tools/report`.

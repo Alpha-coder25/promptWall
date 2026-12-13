@@ -22,6 +22,9 @@ that blocks a definition whose current hash differs from its pinned hash.
 An allowed call gets a signed single-use authorization. The token and its nonce are
 written with the tool call, so a retry returns the same token and a connector can
 consume it once.
+
+A call that a rule holds gets a pending approval, written in the same transaction and
+bound to the argument hash of the call. The response carries `approval_request`.
 """
 
 from __future__ import annotations
@@ -38,6 +41,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from custos.core.approvals import APPROVAL_TTL, approval_out, create_request
 from custos.core.authority import (
     AuthorityInput,
     Grant,
@@ -104,6 +108,7 @@ class GateOutcome:
     tool_call_id: uuid.UUID
     matched_rule_ids: list[str] = field(default_factory=list)
     authorization: dict[str, Any] | None = None
+    approval_request: dict[str, Any] | None = None
     replayed: bool = False
 
     def to_response(self) -> dict[str, Any]:
@@ -114,7 +119,7 @@ class GateOutcome:
             "tool_call_id": str(self.tool_call_id),
             "matched_rule_ids": self.matched_rule_ids,
             "authorization": self.authorization,
-            "approval_request": None,
+            "approval_request": self.approval_request,
         }
 
 
@@ -316,6 +321,7 @@ def _outcome_from_record(response: dict[str, Any]) -> GateOutcome:
         tool_call_id=uuid.UUID(str(response["tool_call_id"])),
         matched_rule_ids=[str(item) for item in response.get("matched_rule_ids") or ()],
         authorization=response.get("authorization"),
+        approval_request=response.get("approval_request"),
         replayed=True,
     )
 
@@ -357,7 +363,7 @@ async def _record_tool_call(
     idempotency_key: str,
     request_hash: str,
     authorization_secret: bytes,
-) -> tuple[uuid.UUID, dict[str, Any] | None]:
+) -> tuple[uuid.UUID, dict[str, Any] | None, dict[str, Any] | None]:
     tool_call_id = uuid.uuid4()
     previous = await session.execute(
         select(ToolCall.row_hash)
@@ -423,6 +429,16 @@ async def _record_tool_call(
             )
         )
         authorization = issued.to_response()
+    approval_request: dict[str, Any] | None = None
+    if decision == DECISION_NEEDS_APPROVAL:
+        approval = await create_request(
+            session,
+            project_id=project_id,
+            tool_call_id=tool_call_id,
+            args_hash=arguments_hash,
+            ttl=APPROVAL_TTL,
+        )
+        approval_request = approval_out(approval)
     await save_idempotency_key(
         session,
         project_id=project_id,
@@ -436,11 +452,12 @@ async def _record_tool_call(
             "tool_call_id": str(tool_call_id),
             "matched_rule_ids": matched_rule_ids,
             "authorization": authorization,
+            "approval_request": approval_request,
         },
         expires_at=datetime.now(UTC) + IDEMPOTENCY_TTL,
     )
     await session.commit()
-    return tool_call_id, authorization
+    return tool_call_id, authorization, approval_request
 
 
 async def check_action(
@@ -540,7 +557,7 @@ async def check_action(
         matched_rule_ids = list(evaluation.matched_rule_ids)
 
     try:
-        tool_call_id, authorization = await _record_tool_call(
+        tool_call_id, authorization, approval_request = await _record_tool_call(
             session,
             project_id=project_id,
             agent_id=agent.id,
@@ -599,6 +616,7 @@ async def check_action(
         tool_call_id=tool_call_id,
         matched_rule_ids=matched_rule_ids,
         authorization=authorization,
+        approval_request=approval_request,
     )
 
 

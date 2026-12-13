@@ -21,6 +21,7 @@ from custos.storage.models import (
     Agent,
     AgentPermission,
     ApiKey,
+    Approval,
     IdempotencyKey,
     Policy,
     Project,
@@ -486,6 +487,91 @@ async def list_tool_definitions(
         select(ToolDefinition).where(ToolDefinition.project_id == project_id)
     )
     return list(result.scalars().all())
+
+
+async def get_tool_call(
+    session: AsyncSession, *, project_id: uuid.UUID, tool_call_id: uuid.UUID
+) -> ToolCall | None:
+    result = await session.execute(
+        select(ToolCall).where(
+            ToolCall.project_id == project_id, ToolCall.id == tool_call_id
+        )
+    )
+    return result.scalar_one_or_none()
+
+
+async def get_tool_calls(
+    session: AsyncSession, *, project_id: uuid.UUID, tool_call_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, ToolCall]:
+    """Fetch many tool calls at once, keyed by id. Never crosses the tenant boundary."""
+    if not tool_call_ids:
+        return {}
+    result = await session.execute(
+        select(ToolCall).where(
+            ToolCall.project_id == project_id, ToolCall.id.in_(tool_call_ids)
+        )
+    )
+    return {call.id: call for call in result.scalars().all()}
+
+
+async def get_approval(
+    session: AsyncSession, *, project_id: uuid.UUID, approval_id: uuid.UUID
+) -> Approval | None:
+    result = await session.execute(
+        select(Approval).where(
+            Approval.project_id == project_id, Approval.id == approval_id
+        )
+    )
+    return result.scalar_one_or_none()
+
+
+async def find_approval_for_tool_call(
+    session: AsyncSession, *, project_id: uuid.UUID, tool_call_id: uuid.UUID
+) -> Approval | None:
+    result = await session.execute(
+        select(Approval).where(
+            Approval.project_id == project_id, Approval.tool_call_id == tool_call_id
+        )
+    )
+    return result.scalar_one_or_none()
+
+
+async def list_approvals(
+    session: AsyncSession,
+    *,
+    project_id: uuid.UUID,
+    status: str | None = None,
+    limit: int = 50,
+) -> list[Approval]:
+    statement = select(Approval).where(Approval.project_id == project_id)
+    if status is not None:
+        statement = statement.where(Approval.status == status)
+    statement = statement.order_by(Approval.created_at.desc()).limit(limit)
+    result = await session.execute(statement)
+    return list(result.scalars().all())
+
+
+async def create_approval(
+    session: AsyncSession,
+    *,
+    project_id: uuid.UUID,
+    tool_call_id: uuid.UUID,
+    args_hash: str,
+    expires_at: datetime,
+    requested_by: uuid.UUID | None = None,
+) -> Approval:
+    """Add one pending approval. Does not commit; the caller commits its own work."""
+    approval = Approval(
+        project_id=project_id,
+        tool_call_id=tool_call_id,
+        requested_by=requested_by,
+        status="pending",
+        args_hash=args_hash,
+        expires_at=expires_at,
+    )
+    session.add(approval)
+    await session.flush()
+    return approval
 
 
 async def recent_agent_decisions(

@@ -38,8 +38,9 @@ change to the core.
 | React security console on fixture data | **Extend** | `frontend/` |
 | Agent registry and permission grants | **Built** | `src/custos/api/routes_agents.py` |
 | Action gate, effective authority and idempotent decisions | **Built** | `core/gate.py`, `core/authority.py` |
-| Signed single-use authorizations | **New** | planned |
-| Approvals, quarantine, alerts and webhooks | **New** | planned |
+| Signed single-use authorizations | **Built** | `core/authorizations.py`, `api/routes_tools.py` |
+| Exception approvals | **Built** | `core/approvals.py`, `api/routes_approvals.py` |
+| Quarantine, alerts and webhooks | **New** | planned |
 | Business rules engine and domain packs | **New** | planned |
 | Tool-server registry, definition pinning and scanning | **New** | planned |
 | Login stub and role dependency | **Extend** | `core/authn.py`, `core/rbac.py` |
@@ -53,9 +54,10 @@ An agent calls `POST /v1/gate/check` before it acts. The gate authenticates the 
 checks the tool server and its pinned definition, then computes effective authority as the
 intersection of the agent's grants, the requester's scope and the task scope. The rules
 engine decides allow, deny, deny_always or require_approval. An allowed call receives a
-signed, single-use authorization that a connector must burn before running the tool. A
-violation blocks the action, can quarantine the agent and raises an alert. Every decision is
-recorded.
+signed, single-use authorization that a connector must burn before running the tool. A held
+call creates a pending approval bound to the argument hash; an Approver can then issue a
+time-limited exception authorization. A violation blocks the action, can quarantine the
+agent and raises an alert. Every decision is recorded.
 
 The existing LLM proxy stays in front of model calls: it inspects prompts, records a
 decision before forwarding, and will set the untrusted-context flag the gate reads. Detection

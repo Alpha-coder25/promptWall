@@ -107,7 +107,7 @@ Called by the agent or SDK before acting. Idempotency: required; the same
 `Idempotency-Key` returns the same decision and authorization.
 
 Status: **built on Day 4, idempotency enforced on Day 5, authorization issued on
-Day 6**. The route is
+Day 6, approval request added on Day 7**. The route is
 `api/routes_gate.py`; the decision, the record and the idempotency row are written in one
 transaction by `core/gate.py`. The default decision is deny. The `Idempotency-Key` header
 is required: a repeat of the same request returns the stored response with
@@ -120,8 +120,9 @@ An allowed call returns `authorization: {token, kind, expires_at}`. The token is
 with the project key and binds the tenant, the agent, the tool call, the tool name and
 the argument hash. Its nonce is written to `tool_authorizations` with the tool call, so
 a retry of the same `Idempotency-Key` returns the same token.
-Not built yet: the approval request (Day 7), so `approval_request` is `null`. The
-definition-hash check (step 3 of `docs/TRD.md` §3) uses a local stub until Backend B
+A held call (`needs_approval`) writes a pending `approvals` row in the same transaction,
+bound to the argument hash, and returns `approval_request: {id, status, expires_at}`.
+The definition-hash check (step 3 of `docs/TRD.md` §3) uses a local stub until Backend B
 ships `core.tool_integrity.verify`: the stub blocks a registered definition whose current
 hash differs from its pinned hash and marks it `blocked`, but it cannot block a tool that
 has no definition row.
@@ -210,7 +211,7 @@ are accepted but not enforced yet.
 Errors: 404 for another tenant's agent, 403 `forbidden_role`, 409 if already in that state.
 Pagination: cursor. Idempotency: required on POST and PUT.
 
-## 7. Approvals (proposed)
+## 7. Approvals (built on Day 7)
 
 | Endpoint | Request | Response | Role |
 | --- | --- | --- | --- |
@@ -221,7 +222,28 @@ Rules: the decider must differ from the requester when a platform user requested
 otherwise); gate-created requests have no platform requester, and the asserted operator is
 recorded on the tool call. `args_hash` must match the stored hash (409 `conflict`); an
 expired approval returns 410; the Org Admin role cannot approve (403). Idempotency:
-required on decide.
+required on decide; a repeat returns the first result and the same exception token.
+
+Status: **built on Day 7** in `core/approvals.py` and `api/routes_approvals.py`. One
+pending approval exists per `tool_call_id`, so a repeat of the gate key returns the same
+request. An approval writes `approved`, `decider_id`, `decided_at` and the comment, and
+returns `exception_authorization: {token, kind: "exception", expires_at}`. The token is
+signed with the same key and binds the approval, the tool call and the argument hash. It
+expires with the approval, so its lifetime is bounded. A refusal writes `refused` and
+returns `exception_authorization: null`. Backend B calls
+`core.approvals.create_request(...)` for its rug-pull re-approval flow; it does not commit,
+so the caller keeps its own transaction. The approval lifetime is 30 minutes, a local
+default until `docs/open-questions.md` Q1 fixes it.
+
+| Error | When |
+| --- | --- |
+| 400 `invalid_request` | `Idempotency-Key` missing or longer than 200 characters |
+| 403 `forbidden_role` | The role is not Approver, including Org Admin |
+| 404 `not_found` | No approval with that id in the caller's project |
+| 409 `conflict` | Wrong `args_hash`, already decided, or the requester deciding |
+| 410 `expired` | The approval expired before the decision |
+
+Pagination: `next_cursor` is always `null` today.
 
 ## 8. Users (proposed)
 

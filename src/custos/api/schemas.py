@@ -166,6 +166,14 @@ class ToolConsumeRequest(BaseModel):
     arguments_hash: str = Field(min_length=1, max_length=64)
 
 
+class ApprovalDecisionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    decision: Literal["approve", "refuse"]
+    args_hash: str = Field(min_length=1, max_length=64)
+    comment: str | None = Field(default=None, max_length=2000)
+
+
 class GateCheckRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
