@@ -1,6 +1,6 @@
 # Implementation status
 
-Verified by reading the source on **14 December 2026** (end of Day 12 backend rule). This file is the source of truth
+Verified by reading the source on **14 December 2026** (Day 15 demo rehearsal). This file is the source of truth
 for what exists today. The Status column has exactly three values:
 
 - **Built** — the code that implements it was opened and read.
@@ -15,9 +15,11 @@ can extend rather than duplicate.
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Test suite | `.venv/Scripts/python.exe -m pytest -q` | **272 passed in 168.93s** on 14 December 2026 |
+| Test suite | `.venv/Scripts/python.exe -m pytest -q` | **274 passed in 95.94s** on 14 December 2026 |
 | Lint and types | `ruff check .` and `mypy` | Both clean on 13 December 2026 |
 | Frontend typecheck and build | `cd frontend && npm run typecheck && npm run build` | Passed on 14 December 2026 (integration of the new console) |
+| Attack report | `.venv/Scripts/python.exe demo/attack_report.py` | **0 of 3 forbidden actions executed** on 14 December 2026; 4 of 10 scenarios measured. `--require-all` exits 2 while six scenarios are unmeasured |
+| Demo rehearsal | `.venv/Scripts/python.exe demo/rehearse.py` | **15 of 15 steps passed** on 14 December 2026 |
 
 The suite ran against SQLite on Python 3.13. No test count from an earlier run is quoted.
 

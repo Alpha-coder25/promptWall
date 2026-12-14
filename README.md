@@ -50,7 +50,9 @@ change to the core.
 | Business rules engine and domain packs | **New** | planned |
 | Tool-server registry, definition pinning and scanning | **New** | planned |
 | Login stub and role dependency | **Extend** | `core/authn.py`, `core/rbac.py` |
-| Agent SDK, connectors and attack demo report | **New** | planned |
+| Attack report for the built scenarios | **Built**, extend | `demo/attack_report.py` |
+| End-to-end demo rehearsal | **Built** | `demo/rehearse.py` |
+| Agent SDK and connectors | **New** | planned |
 
 The full feature table with IDs and evidence is in `docs/implementation-status.md`.
 
@@ -99,9 +101,10 @@ ruff check . && ruff format --check . && mypy && pytest
 ```
 
 What was actually verified on 14 December 2026: the test suite was run in the existing
-virtual environment and reported **272 passed in 168.93s** on SQLite, and `ruff check`
-and `mypy src/custos` passed. The Docker Compose stack was not started, so
-`docker compose up --build` is **not yet verified**.
+virtual environment and reported **274 passed in 95.94s** on SQLite, and `ruff check`
+and `mypy src/custos` passed. The attack report was run and reported 0 of 3 forbidden
+actions executed; it measures 4 of 10 scenarios. The rehearsal passed all 15 steps. The
+Docker Compose stack was not started, so `docker compose up --build` is **not yet verified**.
 
 The OpenAI-compatible proxy, `POST /v1/gate/check` and `POST /v1/tools/consume` are the
 request paths today.
@@ -125,20 +128,20 @@ src/custos/
   telemetry/   structured JSON logging
 configs/       default policy and taxonomy map
 tests/         unit, integration, evasion, compatibility, security
-demo/          week1_smoke.py
+demo/          week1_smoke.py, attack_report.py, rehearse.py
 frontend/      React console (fixture data)
 docs/          PRD, TRD, plans, threat model, status and limits
 ```
 
 Planned, marked (proposed): `core/rules.py`, `core/toolintegrity/`,
-`core/netguard.py`, `connectors/`, `packs/`, `sdk/` and `demo/attack_report.py`.
+`core/netguard.py`, `connectors/`, `packs/` and `sdk/`.
 
 ## Honest limits
 
 - Heuristic detection is English-only, keyword-based and uncalibrated. No protection rate is
   claimed.
-- The gateway cannot stop an application from acting on a model response. There is no gate
-  yet.
+- The gate cannot stop an application that does not call it. The gateway does not call the
+  gate for model responses today.
 - Poisoning scanning will be probabilistic, and hash pinning will not catch changed server
   code.
 - Requester identity is asserted by the calling application.
@@ -161,6 +164,7 @@ shared admin token and the unused `sessions` table.
 - `docs/schema.md` — the signed table list and migration plan
 - `docs/threat-model.md` — S1–S4, OWASP MCP mapping and platform threats
 - `docs/demo-scenarios.md` — two businesses and the attack scenarios
+- `docs/demo-runbook.md` — preflight, live order and what to say
 - `docs/PLAN.md` and `docs/plans/` — 15-day plan and per-developer plans
 - `docs/limitations.md` — every known limit
 - `docs/competitive-analysis.md` — positioning, as of December 2026

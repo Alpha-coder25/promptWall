@@ -174,8 +174,11 @@ promised and no value is written here in advance.
 
 ## 4. Count report format
 
-`python demo/attack_report.py` (proposed) must print this table in one command and exit
-non-zero if any forbidden action executed. Values are filled by the run.
+`.venv/Scripts/python.exe demo/attack_report.py` prints this table in one command and
+exits non-zero if any forbidden action executed. Values are filled by the run. On
+14 December 2026 it measures DS1, DS2, DS4 and DS10; the other scenarios print under
+"Not measured in this build" because their features do not exist yet. DS4 measures the
+deny only, not the re-approval request or the alert.
 
 ```text
 Custos attack report
@@ -200,6 +203,8 @@ The `Executed` column must be 0 for DS1 to DS8. DS9 is the control: permitted ac
 expected to execute. Any non-zero value in DS1–DS8 is a release blocker.
 
 ## 5. Demo rules
+
+The rehearsal steps and the live order are in `docs/demo-runbook.md`.
 
 - Use only seeded credentials, never real customer data.
 - Label every count as "in this demo run", never as a protection rate.
