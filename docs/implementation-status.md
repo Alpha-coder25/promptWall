@@ -17,7 +17,7 @@ can extend rather than duplicate.
 | --- | --- | --- |
 | Test suite | `.venv/Scripts/python.exe -m pytest -q` | **252 passed in 142.55s** on 13 December 2026 |
 | Lint and types | `ruff check .` and `mypy` | Both clean on 13 December 2026 |
-| Frontend typecheck | not run in this task (documentation only) | not run |
+| Frontend typecheck and build | `cd frontend && npm run typecheck && npm run build` | Passed on 14 December 2026 (integration of the new console) |
 
 The suite ran against SQLite on Python 3.13. No test count from an earlier run is quoted.
 
@@ -94,25 +94,28 @@ The suite ran against SQLite on Python 3.13. No test count from an earlier run i
 | G2 | Transactional audit log | M | **Built**, extend | `core/pipeline.py::_persist` writes request, messages, detections and decision in one transaction. Gate decisions are not recorded because the gate does not exist. |
 | G3 | Hash-chained audit | S | New | No previous-hash or row-hash columns in `storage/models.py`. |
 | G4 | Taxonomy mapping | M | **Built**, extend | `configs/taxonomy/atlas_owasp_nist_map.yaml` seeded into `taxonomy_map` at startup by `detection/taxonomy.py`. No OWASP MCP categories. |
-| G5 | Export | S | Extend | The Events page exports CSV in the browser from fixtures (`frontend/src/pages/Events.tsx`). There is no backend export endpoint. |
+| G5 | Export | S | Extend | The Audit Logs screen exports the filtered rows as CSV in the browser from fixtures (`frontend/src/features/audit-logs/lib/export.ts`). There is no backend export endpoint. |
 
 ## H. Dashboard (React console)
 
-Every screen runs on labelled fixture data. `frontend/src/lib/api.ts` defines the data
-seam; `API_BASE_URL` and `IS_LIVE` exist but no function calls the network yet.
+Every screen runs on labelled fixture data. Fixtures live in `frontend/src/services/mock/`.
+No function calls the network and the top bar says "Demo data — not connected to the API".
+The console was replaced on 14 December 2026; `frontend/README.md` lists the integration
+fixes. The pre-integration console had a `lib/api.ts` seam; the new one has no API client
+yet, so that seam must be added before any screen can go live.
 
 | ID | Screen | Tier | Status | Evidence |
 | --- | --- | --- | --- | --- |
-| H1 | Overview | M | Extend (fixture) | `frontend/src/pages/Overview.tsx` |
-| H2 | Agents | M | New | No page or route. The backend endpoints exist since Day 3. |
-| H3 | Tools and servers | M | New | No page or route |
-| H4 | Approvals | M | Extend (fixture) | `frontend/src/pages/Approvals.tsx`; local decisions only |
-| H5 | Rules | M | Extend (fixture) | `frontend/src/pages/Policies.tsx`; edits stay in memory |
-| H6 | Alerts | M | Extend (fixture) | `frontend/src/pages/Alerts.tsx` |
-| H7 | Events and investigation | S | Extend (fixture) | `frontend/src/pages/Events.tsx`, `EventDetail.tsx` |
+| H1 | Overview | M | Extend (fixture) | `frontend/src/features/dashboard/DashboardPage.tsx` |
+| H2 | Agents | M | Extend (fixture) | `frontend/src/features/applications/ApplicationsPage.tsx` shows agents and applications; no writes |
+| H3 | Tools and servers | M | Extend (fixture) | `frontend/src/features/tool-security/ToolSecurityPage.tsx` |
+| H4 | Approvals | M | Extend (fixture) | `frontend/src/features/approvals/ApprovalsPage.tsx`; local decisions only |
+| H5 | Rules | M | Extend (static) | `frontend/src/features/policy-enforcement/PolicyEnforcementPage.tsx` is a summary; `lib/simulate.ts` is not wired |
+| H6 | Alerts | M | New | No alert screen. Recent events appear on the Overview only. |
+| H7 | Events and investigation | S | Extend (fixture) | `frontend/src/features/investigations/`, `frontend/src/features/audit-logs/` |
 | H8 | Users and roles | M | New | No page or route |
 | H9 | Transport findings | X | New | Not started; planned as a list inside H3 |
-| H10 | Other existing screens | Keep or trim | Extend | Sessions and Evaluation exist and are **still in the sidebar** (`frontend/src/components/layout.tsx`), contrary to the target. Keys, Projects, Settings exist. |
+| H10 | Other screens | Keep | Extend (fixture) | Live Monitor, Threat Detection, Context Analysis, Risk Analytics and Integrations render fixture data. Each route renders one screen. |
 
 ## I. Adaptability and demonstration
 
@@ -136,7 +139,7 @@ seam; `API_BASE_URL` and `IS_LIVE` exist but no function calls the network yet.
 | Proxy | OpenAI Chat Completions subset; `stream: true` returns 400 `unsupported_feature`. Text parts only. | `api/routes_proxy.py`, `api/schemas.py` |
 | Provider | One OpenAI-compatible adapter with a circuit breaker. | `providers/openai_compat.py` |
 | Taxonomy | Six categories mapped to ATLAS/OWASP/NIST labels. | `configs/taxonomy/atlas_owasp_nist_map.yaml` |
-| Frontend | 13 routed screens plus NotFound, fixture data, Vercel config with security headers. | `frontend/src/App.tsx`, `frontend/vercel.json` |
+| Frontend | 12 routed screens plus a redirect and a not-found route, fixture data, Vercel config with security headers. | `frontend/src/app/router/index.tsx`, `frontend/vercel.json` |
 | Tests | 252 passing, including unit, evasion, security, integration, OpenAI SDK compatibility, contract and new API suites. | `tests/` |
 
 ## Endpoints the console expects but the backend lacks

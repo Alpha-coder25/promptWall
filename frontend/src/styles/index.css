@@ -1,0 +1,24 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg: 222 47% 6%;
+  --surface: 222 40% 10%;
+  --surface-2: 222 35% 13%;
+  --border: 222 25% 20%;
+  --text: 210 40% 96%;
+  --muted: 215 20% 60%;
+  --primary: 190 95% 50%;
+  --danger: 0 85% 60%;
+  --warning: 38 95% 55%;
+  --success: 145 65% 50%;
+  --info: 220 90% 65%;
+}
+
+html, body, #root { height: 100%; }
+html { scroll-behavior: smooth; }
+body {
+  @apply bg-[hsl(var(--bg))] text-[hsl(var(--text))] antialiased;
+  font-family: Inter, system-ui, sans-serif;
+}

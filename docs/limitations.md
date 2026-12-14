@@ -140,8 +140,9 @@ These apply once the new features exist. They must be repeated beside the matchi
 - **Added latency is to be measured.** No target figure is promised.
 - **Approvals can be slow.** A pending exception holds the action, and an expired one is
   refused.
-- **The frontend is fixture-only today.** Sessions and Evaluation are illustrative and must
-  be hidden from the menu. No screen is wired to the backend yet.
+- **The frontend is fixture-only today.** It has no API client, no login screen and no
+  role-aware shell. The app marks its demo data in the top bar. No screen is wired to the
+  backend yet.
 - **One dashboard user belongs to one project.** Email is globally unique, so the same
   person cannot hold roles in two projects without a second email.
 - **Environment-scoped roles are deferred.** A project role covers every environment until

@@ -35,7 +35,7 @@ change to the core.
 | Transactional audit log for proxy requests | **Built** | `core/pipeline.py` |
 | Project keys, revocation and tenant isolation | **Built** | `api/auth.py`, `tests/security/` |
 | Taxonomy mapping to ATLAS, OWASP and NIST | **Built** | `configs/taxonomy/` |
-| React security console on fixture data | **Extend** | `frontend/` |
+| React security console on fixture data (12 screens) | **Extend** | `frontend/` |
 | Agent registry and permission grants | **Built** | `src/custos/api/routes_agents.py` |
 | Action gate, effective authority and idempotent decisions | **Built** | `core/gate.py`, `core/authority.py` |
 | Signed single-use authorizations | **Built** | `core/authorizations.py`, `api/routes_tools.py` |
@@ -142,7 +142,8 @@ Planned, marked (proposed): `core/authorizations.py`, `core/rules.py`,
 - Requester identity is asserted by the calling application.
 - Bypass will be detected, not prevented.
 - No output inspection, no classifier, no streaming.
-- The console is fixture-only and must not be presented as live evidence.
+- The console is fixture-only, has no API client or login screen, and must not be presented
+  as live evidence. The app labels its demo data.
 
 See `docs/limitations.md` for the complete list, including current code gaps such as the
 shared admin token and the unused `sessions` table.

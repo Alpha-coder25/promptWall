@@ -3,10 +3,9 @@
 The security-operations frontend for Custos. It is a separate Vite + React +
 TypeScript application and does not import the Python gateway.
 
-The console runs in **fixture mode** until a gateway is available. Fixtures are
-deterministic and labelled. No fixture number is a measured security result. No screen is
-wired to live data today: `VITE_API_BASE_URL` and `IS_LIVE` exist in `src/lib/api.ts`, but
-every function still reads the fixture layer.
+**Fixture mode.** Every screen reads static demo data from `src/services/mock/`. No screen
+calls the Custos API yet. The top bar says so. Do not treat a fixture number as a measured
+security result.
 
 ## Run
 
@@ -19,8 +18,8 @@ npm run build
 npm run preview
 ```
 
-Requires Node 18+. These commands exist in `package.json`. They were not run during the
-documentation rewrite on 8 December 2026; the Python test suite was run instead.
+Requires Node 18+. The previous version of this app was replaced on 14 December 2026.
+`typecheck` and `build` passed after the integration fixes listed below.
 
 ## Deploy on Vercel
 
@@ -33,80 +32,79 @@ npx vercel login
 npx vercel --prod
 ```
 
-`frontend/vercel.json` supplies the SPA rewrite and the current security headers. Set
-`VITE_API_BASE_URL` in the Vercel project when a gateway exists. A same-origin rewrite to
-the API is planned for Day 14 of `docs/PLAN.md`.
+`frontend/vercel.json` supplies the SPA rewrite and the security headers.
 
-Existing deployment: https://frontend-jade-three-1rbxxcfqlx.vercel.app
+## Routes
 
-## Screens
+| Route | Screen |
+| --- | --- |
+| `/` | Redirect to `/dashboard` |
+| `/dashboard` | Posture, activity, recent events |
+| `/live-monitor` | Simulated live request stream |
+| `/threat-detection` | Signals, detections, false positives, normalization |
+| `/context-analysis` | Trust boundaries and provenance |
+| `/policy-enforcement` | Policy summary (static) |
+| `/tool-security` | Tool registry and execution risk |
+| `/approvals` | Approval queue, decisions, history |
+| `/risk-analytics` | Trend and performance charts |
+| `/investigations` | Incident timeline and evidence |
+| `/audit-logs` | Hash-chain view, filters, CSV export |
+| `/applications` | Application and agent profiles |
+| `/integrations` | Providers, MCP servers, webhooks |
 
-| Route | Screen | ID | Status | Owner |
-| --- | --- | --- | --- | --- |
-| `/overview` | Posture, activity, recent events | H1 | Fixture; wire to live data | Frontend |
-| `/agents` | Agent registry, grants, quarantine | H2 | Not built | Frontend (new route) |
-| `/tools` | Servers, pinned definitions, diffs, findings | H3 | Not built | Frontend (new route) |
-| `/approvals` | Exception queue with arguments and hash | H4 | Fixture; wire | Frontend |
-| `/policies` | Rules editor, versions, packs | H5 | Fixture; becomes Rules | Frontend |
-| `/alerts` | Alert feed with acknowledgement | H6 | Fixture; wire | Frontend |
-| `/events`, `/events/:id` | Investigation and evidence | H7 | Fixture; wire | Frontend |
-| `/users` | Accounts and roles | H8 | Not built | Frontend (new route) |
-| `/login` | Sign-in | — | Not built | Frontend (new route) |
-| `/sessions`, `/sessions/:id` | Session risk | H10 | Fixture, illustrative | Hidden from the menu (still visible today; must be removed) |
-| `/evaluation` | Benchmark view | H10 | Fixture, do not cite | Hidden from the menu (still visible today; must be removed) |
-| `/projects` | Project cards and creation | H10 | Keep, wire | Frontend |
-| `/keys` | Key creation and revocation | H10 | Keep, wire | Frontend |
-| `/settings` | Connection and preferences | H10 | Keep | Frontend |
-| `/demo` | Secure Document Assistant simulation | — | Local simulation | Frontend |
-
-The sidebar in `src/components/layout.tsx` currently lists Sessions and Evaluation. Removing
-them is part of H10 and was not done in this documentation-only task.
-
-## Live-data switch and contract
-
-`src/lib/api.ts` is the only data seam. To go live, implement the same function signatures
-with `fetch` against `API_BASE_URL`, keep the return types, and leave fixtures as the
-fallback for endpoints that have not landed.
-
-The console follows `docs/api-contract.md` (draft for the Day 1 freeze). The current backend
-supports only the endpoints listed in `docs/implementation-status.md`; the rest are
-proposed. Admin authentication is a shared token today. **Never put that token or any secret
-in the Vite bundle or `localStorage`.** Real login with an httpOnly cookie is the target.
-
-Rendering rules: prompts, tool descriptions and arguments are rendered as plain text
-(`pre`, `code`), never with `dangerouslySetInnerHTML`. API keys are never persisted; the
-one-time secret lives only in component state.
+Each route renders one screen. The earlier build rendered all twelve modules on every
+route and scrolled to the target section.
 
 ## Architecture
 
 ```text
 frontend/
   src/
-    main.tsx              providers (QueryClient, Router)
-    App.tsx               routes, lazy page loading
-    index.css             Tailwind layers and panel/table/button primitives
-    types.ts              frontend data model (Week 1 plus proposed fields)
-    context/workspace.tsx selected project and time range
-    lib/
-      api.ts              data seam; fixtures today
-      mock.ts             deterministic fixture dataset
-      demoAssistant.ts    Secure Document Assistant simulation
-      utils.ts            formatting helpers
+    main.tsx              React root
+    App.tsx               providers and router
+    styles/index.css      Tailwind layers and design tokens
+    app/
+      router/index.tsx    one route per screen
+      layouts/MainLayout.tsx
+      providers/AppProviders.tsx
     components/
-      layout.tsx          sidebar, top bar, project selector, notifications
-      ui.tsx              buttons, panels, badges, modal, drawer, toasts, states
-      charts.tsx          Recharts wrappers
-    pages/                one file per route
+      layout/             sidebar and top bar
+      ui/                 button, card, badge
+    features/             one folder per screen
+      <feature>/          page, components, lib
+    services/mock/        static fixture data
+    types/                data model per feature
+    utils/format.ts       number formatting
 ```
 
-- Server state is TanStack Query, keyed by project and filters.
-- The only global UI state is the selected project and time range.
-- Design tokens and icons are shared through `index.css` and `components/ui.tsx`.
+Rendering rules: prompts, tool descriptions and arguments render as plain text
+(`pre`, `code`), never with `dangerouslySetInnerHTML`. No secret is stored in the bundle or
+in `localStorage`.
 
 ## Known gaps
 
-- No real authentication UI and no role-aware shell.
-- Fixture data only; no function calls the network.
-- Sessions and Evaluation are illustrative but still in the menu.
+- Fixture data only. There is no API client, no login screen and no role-aware shell.
+- `/policy-enforcement` is a static summary. `features/policy-enforcement/lib/simulate.ts`
+  exists but the page does not use it yet.
+- Approvals and false-positive decisions live in component state and do not survive a
+  refresh.
+- The live monitor is a local simulation.
 - No automated frontend tests; typecheck and build are the checks.
-- The Approvals screen decides locally and does not survive a refresh.
+
+## Integration fixes, 14 December 2026
+
+The incoming frontend was tested before it was added. These problems were found and fixed:
+
+1. All routes rendered every module in one long page. Each route now renders only its own
+   screen.
+2. The full typecheck failed: `tsconfig.json` excluded the threat-detection and
+   context-analysis components. The exclusions are gone and the errors are fixed.
+3. Threat Detection and Context Analysis were placeholder pages while their real
+   components were unused. Both pages are now built from those components.
+4. Context Analysis imported a fixture file that did not exist. The fixture is added.
+5. The threat-detection fixtures did not match the component props. Types and fixtures now
+   agree.
+6. KPI trend values rendered 100× too large (12.4% became 1240.0%).
+7. The app still used the old Prompt Wall name and claimed "All systems operational" while
+   running on fixtures. It is rebranded to Custos and labels the demo data.
+8. Deployment files (`vercel.json`, ignore files) and this README were missing.
