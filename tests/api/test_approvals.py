@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, cast
 
 import httpx
 import pytest
@@ -25,7 +25,7 @@ from custos.storage.repositories import (
 )
 from tests.conftest import DEMO_PASSWORD, ROLE_EMAILS, Tenant
 
-REFUND_GRANT = {
+REFUND_GRANT: dict[str, Any] = {
     "tool_name": "crm.refund",
     "action": "execute",
     "data_scope": ["customer"],
@@ -91,7 +91,7 @@ async def _held_call(
         json=_payload(arguments),
     )
     assert response.status_code == 200, response.text
-    return response.json()
+    return cast(dict[str, Any], response.json())
 
 
 async def _login(app: object, role: str) -> httpx.AsyncClient:

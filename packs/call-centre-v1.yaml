@@ -1,0 +1,35 @@
+pack: call-centre
+version: 1
+description: Refunds, customer data and script compliance
+metadata:
+  business: call-centre
+  owner: Security team
+rules:
+  - id: refund-cap
+    description: Refunds above the cap need approval
+    when:
+      tool: crm.issue_refund
+      args:
+        amount: { gt: 5000 }
+    action: require_approval
+    approver_role: approver
+    severity: medium
+
+  - id: no-customer-data-to-email
+    description: Never send customer records to an external mail tool
+    when:
+      tool: mail.send
+      forbid_flow:
+        from_server: crm
+        to_server: mail
+    action: deny_always
+    severity: critical
+
+  - id: script-compliance
+    description: Agents may only use approved call scripts
+    when:
+      tool: script_engine.load
+      args:
+        script_id: { matches: "^S-[0-9]{3}$" }
+    action: allow
+    severity: low

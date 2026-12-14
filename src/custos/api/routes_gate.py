@@ -67,6 +67,7 @@ async def check_gate(
             untrusted_content=payload.context.untrusted_content,
             request_id=payload.context.request_id,
             data_scope=tuple(payload.context.data_scope),
+            source_server=payload.context.source_server,
         ),
     )
     try:

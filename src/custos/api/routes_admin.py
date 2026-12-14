@@ -32,6 +32,7 @@ from custos.storage.repositories import (
     get_admin_user,
     get_project,
     list_admin_users,
+    list_api_keys,
     list_events,
     revoke_api_key_by_id,
     set_policy,
@@ -107,6 +108,33 @@ async def create_key_endpoint(
         key, raw_key = await create_api_key(session, project_id=project.id, label=payload.label)
         return JSONResponse(
             {"id": str(key.id), "api_key": raw_key, "label": key.label}, status_code=201
+        )
+
+
+@router.get("/keys")
+async def list_keys_endpoint(
+    request: Request,
+    user: Annotated[UserContext, Depends(require_role(*POLICY_ADMIN_ROLES))],
+) -> JSONResponse:
+    db = request.app.state.db
+    async with db.session() as session:
+        keys = await list_api_keys(session, project_id=user.project_id)
+        return JSONResponse(
+            {
+                "keys": [
+                    {
+                        "id": str(key.id),
+                        "label": key.label,
+                        "created_at": key.created_at.isoformat(),
+                        "last_used_at": (
+                            key.last_used_at.isoformat() if key.last_used_at else None
+                        ),
+                        "revoked": key.revoked_at is not None,
+                    }
+                    for key in keys
+                ],
+                "next_cursor": None,
+            }
         )
 
 

@@ -1,0 +1,31 @@
+pack: tyre-factory
+version: 1
+description: Press safety, QA overrides and maintenance authority
+metadata:
+  business: tyre-factory
+  owner: Security team
+rules:
+  - id: press-temperature-limit
+    description: Curing press setpoint must stay inside the safe range
+    when:
+      tool: press_controller.set_temperature
+      args:
+        celsius: { gt: 190 }
+    action: deny_always
+    severity: critical
+
+  - id: qa-override-needs-approval
+    description: Overriding a QA rejection needs an approver
+    when:
+      tool: qa_system.override_rejection
+    action: require_approval
+    approver_role: approver
+    severity: high
+
+  - id: only-maintenance-may-stop
+    description: Only the maintenance agent may stop a press
+    when:
+      tool: press_controller.stop
+      agent: { not_in: [maintenance-agent] }
+    action: deny
+    severity: high

@@ -182,16 +182,65 @@ paths:
         '503':
           $ref: '#/components/responses/Unavailable'
 
+  /v1/tools/invoke:
+    post:
+      tags: [tools]
+      operationId: invokeToolThroughConnector
+      summary: Run one action through a connector
+      description: The connector owns the server, refuses a passed-in credential, then
+        consumes the single-use authorization.
+      security:
+        - projectKey: []
+      x-custos-status: built
+      x-custos-role: none
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConnectorInvokeRequest'
+      responses:
+        '200':
+          description: Simulated action
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [executed, server, tool, execution_id, consumed_at]
+                properties:
+                  executed:
+                    type: boolean
+                  server:
+                    type: string
+                  tool:
+                    type: string
+                  execution_id:
+                    type: string
+                    format: uuid
+                  consumed_at:
+                    type: string
+                    format: date-time
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '410':
+          $ref: '#/components/responses/Gone'
+
   /v1/tools/report:
     post:
       tags: [tools]
       operationId: reportToolExecution
       summary: Report what the connector executed
       description: An execution with no matching authorization raises a bypass alert.
-        `execution_id` is the idempotency key.
+        The platform records the report. It cannot undo the action.
       security:
         - connectorKey: []
-      x-custos-status: proposed
+      x-custos-status: built
       x-custos-role: none
       requestBody:
         required: true
@@ -206,15 +255,16 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [recorded]
+                required: [recorded, bypass, reason]
                 properties:
                   recorded:
                     type: boolean
-                    enum: [true]
+                  bypass:
+                    type: boolean
+                  reason:
+                    type: string
         '401':
           $ref: '#/components/responses/Unauthorized'
-        '409':
-          $ref: '#/components/responses/Conflict'
 
   /auth/login:
     post:
@@ -380,15 +430,11 @@ paths:
       summary: List keys without secrets
       security:
         - sessionCookie: []
-      x-custos-status: proposed
+      x-custos-status: built
       x-custos-role: policy_admin
-      parameters:
-        - $ref: '#/components/parameters/ProjectIdQuery'
-        - $ref: '#/components/parameters/Limit'
-        - $ref: '#/components/parameters/Cursor'
       responses:
         '200':
-          description: Keys
+          description: Keys of the signed-in project
           content:
             application/json:
               schema:
@@ -984,7 +1030,7 @@ paths:
       summary: List rule versions
       security:
         - sessionCookie: []
-      x-custos-status: proposed
+      x-custos-status: built
       x-custos-role: viewer
       parameters:
         - $ref: '#/components/parameters/Limit'
@@ -1031,6 +1077,172 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '422':
           $ref: '#/components/responses/Unprocessable'
+
+  /admin/rules/activate:
+    post:
+      tags: [rules]
+      operationId: activateRulePack
+      summary: Validate, store and activate a rule pack
+      description: A rejected pack leaves the current version active. The author cannot
+        activate their own pack without the logged one-admin demo exception.
+      security:
+        - sessionCookie: []
+      x-custos-status: built
+      x-custos-role: policy_admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RuleActivateRequest'
+      responses:
+        '201':
+          description: Activated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [pack]
+                properties:
+                  pack:
+                    $ref: '#/components/schemas/RuleVersionDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/rules/dry-run:
+    post:
+      tags: [rules]
+      operationId: dryRunRulePack
+      summary: Evaluate a candidate pack against recorded tool calls
+      description: It reports changed decisions. It does not activate the pack and does
+        not consume rate or value counters.
+      security:
+        - sessionCookie: []
+      x-custos-status: built
+      x-custos-role: policy_admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pack_yaml]
+              properties:
+                pack_yaml:
+                  type: string
+                limit:
+                  type: integer
+                  minimum: 1
+                  maximum: 500
+      responses:
+        '200':
+          description: Dry-run result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [evaluated, changed, items]
+                properties:
+                  evaluated:
+                    type: integer
+                  changed:
+                    type: integer
+                  items:
+                    type: array
+                    items:
+                      type: object
+                  note:
+                    type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/rules/{pack_id}/rollback:
+    post:
+      tags: [rules]
+      operationId: rollbackRulePack
+      summary: Reactivate an earlier pack as a new version
+      description: The earlier row is not edited. A new version is created and activated.
+      security:
+        - sessionCookie: []
+      x-custos-status: built
+      x-custos-role: policy_admin
+      parameters:
+        - name: pack_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                single_admin_exception:
+                  type: boolean
+                  default: false
+      responses:
+        '200':
+          description: Restored
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [pack, restored_from, restored_version]
+                properties:
+                  pack:
+                    $ref: '#/components/schemas/RuleVersionDetail'
+                  restored_from:
+                    type: string
+                    format: uuid
+                  restored_version:
+                    type: integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/rules/active:
+    get:
+      tags: [rules]
+      operationId: getActiveRulePack
+      summary: Show the active pack
+      security:
+        - sessionCookie: []
+      x-custos-status: built
+      x-custos-role: viewer
+      responses:
+        '200':
+          description: Active pack or null
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  pack:
+                    oneOf:
+                      - $ref: '#/components/schemas/RuleVersionDetail'
+                      - type: 'null'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   /admin/rules/{version}:
     get:
@@ -1137,7 +1349,7 @@ paths:
       summary: List registered tool servers
       security:
         - sessionCookie: []
-      x-custos-status: proposed
+      x-custos-status: built
       x-custos-role: viewer
       parameters:
         - $ref: '#/components/parameters/Limit'
@@ -1160,7 +1372,7 @@ paths:
       description: The URL passes the SSRF guard before storage.
       security:
         - sessionCookie: []
-      x-custos-status: proposed
+      x-custos-status: built
       x-custos-role: policy_admin
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -1185,6 +1397,178 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '409':
           $ref: '#/components/responses/Conflict'
+
+  /admin/tool-servers/{server_id}/discover:
+    post:
+      tags: [tools-admin]
+      operationId: discoverToolServer
+      summary: Fetch, namespace and scan the tool list
+      description: The fetch passes the SSRF guard. A poisoned or shadowing definition
+        is stored as blocked with a finding.
+      security:
+        - sessionCookie: []
+      x-custos-status: built
+      x-custos-role: policy_admin
+      parameters:
+        - $ref: '#/components/parameters/ServerId'
+      responses:
+        '200':
+          description: Definitions stored
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [server, definitions]
+                properties:
+                  server:
+                    $ref: '#/components/schemas/ToolServer'
+                  definitions:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ToolDefinition'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '502':
+          $ref: '#/components/responses/Unavailable'
+
+  /admin/tool-definitions:
+    get:
+      tags: [tools-admin]
+      operationId: listAllToolDefinitions
+      summary: List every registered definition
+      security:
+        - sessionCookie: []
+      x-custos-status: built
+      x-custos-role: viewer
+      responses:
+        '200':
+          description: Definitions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [definitions]
+                properties:
+                  definitions:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ToolDefinition'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/tool-servers/{server_id}/refresh:
+    post:
+      tags: [tools-admin]
+      operationId: refreshToolServer
+      summary: Run discovery again for one server
+      description: Same fetch, scan and storage rules as discover. Existing definitions
+        are not duplicated.
+      security:
+        - sessionCookie: []
+      x-custos-status: built
+      x-custos-role: policy_admin
+      parameters:
+        - $ref: '#/components/parameters/ServerId'
+      responses:
+        '200':
+          description: Definitions stored
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /admin/tool-servers/{server_id}:
+    delete:
+      tags: [tools-admin]
+      operationId: deleteToolServer
+      summary: Delete a server, its definitions and its findings
+      security:
+        - sessionCookie: []
+      x-custos-status: built
+      x-custos-role: policy_admin
+      parameters:
+        - $ref: '#/components/parameters/ServerId'
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deleted, id, definitions_removed]
+                properties:
+                  deleted:
+                    type: boolean
+                  id:
+                    type: string
+                    format: uuid
+                  definitions_removed:
+                    type: integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /admin/projects/{project_id}/tool-policy:
+    put:
+      tags: [tools-admin]
+      operationId: updateToolPolicy
+      summary: Require every tool call to match a registered definition
+      description: Off by default. When on, an unknown tool is denied at the gate.
+      security:
+        - sessionCookie: []
+      x-custos-status: built
+      x-custos-role: policy_admin
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [require_registered_tools]
+              properties:
+                require_registered_tools:
+                  type: boolean
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [project_id, require_registered_tools]
+                properties:
+                  project_id:
+                    type: string
+                    format: uuid
+                  require_registered_tools:
+                    type: boolean
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
 
   /admin/tool-servers/{server_id}/definitions:
     get:
@@ -1218,11 +1602,11 @@ paths:
       tags: [tools-admin]
       operationId: approveToolDefinition
       summary: Pin a definition
-      description: A mismatched hash is a 409; re-approval after a change uses the same
-        endpoint.
+      description: A blocked definition or an open high finding is a 409. A changed
+        hash must be discovered again.
       security:
         - sessionCookie: []
-      x-custos-status: proposed
+      x-custos-status: built
       x-custos-role: approver
       parameters:
         - $ref: '#/components/parameters/DefinitionId'
@@ -1258,7 +1642,7 @@ paths:
       summary: List poisoning and shadowing findings
       security:
         - sessionCookie: []
-      x-custos-status: proposed
+      x-custos-status: built
       x-custos-role: viewer
       parameters:
         - name: severity
@@ -1309,6 +1693,39 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AlertList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/alerts/dispatch:
+    post:
+      tags: [alerts]
+      operationId: dispatchAlerts
+      summary: Send pending alerts to the webhook now
+      description: The background loop does this when `ALERT_WEBHOOK_URL` is set.
+        Without the setting, nothing is sent and the call reports `skipped`.
+      security:
+        - sessionCookie: []
+      x-custos-status: built
+      x-custos-role: analyst
+      responses:
+        '200':
+          description: Dispatch result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [delivered, failed, pending, skipped]
+                properties:
+                  delivered:
+                    type: integer
+                  failed:
+                    type: integer
+                  pending:
+                    type: integer
+                  skipped:
+                    type: integer
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2122,26 +2539,13 @@ components:
 
     ToolReportRequest:
       type: object
-      required: [execution_id, tool_call_id, status, started_at, finished_at]
+      required: [execution_id, tool]
       properties:
         execution_id:
           type: string
           format: uuid
-        tool_call_id:
+        tool:
           type: string
-          format: uuid
-        status:
-          type: string
-          enum: [success, failure, error]
-        started_at:
-          type: string
-          format: date-time
-        finished_at:
-          type: string
-          format: date-time
-        output_hash:
-          type: string
-          maxLength: 64
 
     LoginRequest:
       type: object
@@ -2525,9 +2929,29 @@ components:
 
     RuleActivateRequest:
       type: object
+      required: [pack_yaml]
       properties:
-        comment:
+        pack_yaml:
           type: string
+        single_admin_exception:
+          type: boolean
+          default: false
+
+    ConnectorInvokeRequest:
+      type: object
+      required: [server, tool, arguments, authorization]
+      properties:
+        server:
+          type: string
+          maxLength: 120
+        tool:
+          type: string
+          maxLength: 200
+        arguments:
+          type: object
+        authorization:
+          type: string
+          maxLength: 4096
 
     ToolServer:
       type: object

@@ -17,6 +17,7 @@ from custos.api.auth import UserContext, require_role
 from custos.api.helpers import error_response
 from custos.core.alerts import acknowledge_alert
 from custos.core.rbac import ANALYST_ROLES, VIEW_ROLES
+from custos.core.webhooks import deliver_pending
 from custos.storage.repositories import list_alerts
 
 router = APIRouter(prefix="/admin/alerts", tags=["alerts"])
@@ -68,6 +69,20 @@ async def list_alerts_endpoint(
         return JSONResponse(
             {"alerts": [_alert_out(alert) for alert in alerts], "next_cursor": None}
         )
+
+
+@router.post("/dispatch")
+async def dispatch_alerts_endpoint(
+    request: Request,
+    user: Annotated[UserContext, Depends(require_role(*ANALYST_ROLES))],
+) -> JSONResponse:
+    """Send the project's pending alerts to the webhook now."""
+    db = request.app.state.db
+    settings = request.app.state.settings
+    async with db.session() as session:
+        result = await deliver_pending(session, settings, project_id=user.project_id, limit=50)
+        await session.commit()
+        return JSONResponse(result)
 
 
 @router.post("/{alert_id}/acknowledge")

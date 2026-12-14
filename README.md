@@ -10,9 +10,11 @@ them to security staff on a dashboard. It is not a plain threat-detection tool.
 Today the repository contains an OpenAI-compatible prompt-injection proxy with a durable
 audit trail, an agent registry with permission grants, dashboard login with the role matrix,
 the action gate with effective authority, signed single-use authorizations, exception
-approvals, agent quarantine and release, and a basic alert list. The React console still
-runs on labelled fixture data. Rules, tool pinning, connectors and alert delivery are
-specified in `docs/` and not built yet. `docs/implementation-status.md` is the verified list.
+approvals, agent quarantine and release, a business rule engine with two packs, a
+tool-server registry with an SSRF guard, definition pinning and a metadata scan, a basic
+alert list, and a simulated connector that consumes authorizations. The React console
+still runs on labelled fixture data. Alert delivery and a real MCP transport are not
+built. `docs/implementation-status.md` is the verified list.
 
 > **Operator-proof authority: no person or prompt that instructs an agent can widen what that agent is allowed to do. Every attempt is blocked, alerted and provable.**
 
@@ -47,12 +49,12 @@ change to the core.
 | Untrusted-content rule at the gate | **Built** | `core/untrusted_context.py`, `core/gate.py` |
 | Alert list and acknowledgement | **Built**, extend | `api/routes_alerts.py`, `core/alerts.py` |
 | Alert webhooks and email delivery | **New** | planned |
-| Business rules engine and domain packs | **New** | planned |
-| Tool-server registry, definition pinning and scanning | **New** | planned |
-| Login stub and role dependency | **Extend** | `core/authn.py`, `core/rbac.py` |
-| Attack report for the built scenarios | **Built**, extend | `demo/attack_report.py` |
+| Business rules engine, validation and two packs | **Built** | `core/rules.py`, `packs/`, `api/routes_rules.py` |
+| Tool-server registry, SSRF guard, pinning and metadata scan | **Built**, extend | `core/netguard.py`, `core/tool_integrity.py`, `core/tool_scan.py`, `api/routes_tool_servers.py` |
+| Connector with consume, credential scope and passthrough refusal | **Built**, simulated | `core/connectors.py`, `api/routes_tools.py` |
+| Attack report for all ten scenarios | **Built** | `demo/attack_report.py` |
 | End-to-end demo rehearsal | **Built** | `demo/rehearse.py` |
-| Agent SDK and connectors | **New** | planned |
+| Agent SDK and a real MCP transport | **New** | planned |
 
 The full feature table with IDs and evidence is in `docs/implementation-status.md`.
 
@@ -101,9 +103,9 @@ ruff check . && ruff format --check . && mypy && pytest
 ```
 
 What was actually verified on 14 December 2026: the test suite was run in the existing
-virtual environment and reported **274 passed in 95.94s** on SQLite, and `ruff check`
-and `mypy src/custos` passed. The attack report was run and reported 0 of 3 forbidden
-actions executed; it measures 4 of 10 scenarios. The rehearsal passed all 15 steps. The
+virtual environment and reported **325 passed in 201.80s** on SQLite, and `ruff check`
+and `mypy` passed. The attack report was run and reported 0 of 13 forbidden actions
+executed; it measures 10 of 10 scenarios. The rehearsal passed all 15 steps. The
 Docker Compose stack was not started, so `docker compose up --build` is **not yet verified**.
 
 The OpenAI-compatible proxy, `POST /v1/gate/check` and `POST /v1/tools/consume` are the
@@ -127,14 +129,16 @@ src/custos/
   storage/     models, repositories, migrations
   telemetry/   structured JSON logging
 configs/       default policy and taxonomy map
+packs/         call-centre and tyre-factory rule packs
 tests/         unit, integration, evasion, compatibility, security
 demo/          week1_smoke.py, attack_report.py, rehearse.py
 frontend/      React console (fixture data)
 docs/          PRD, TRD, plans, threat model, status and limits
 ```
 
-Planned, marked (proposed): `core/rules.py`, `core/toolintegrity/`,
-`core/netguard.py`, `connectors/`, `packs/` and `sdk/`.
+Built in this round: `core/rules.py`, `core/tool_integrity.py`, `core/netguard.py`,
+`core/tool_scan.py`, `core/connectors.py` and `packs/`. Still planned: a real MCP
+transport, a secret vault, alert webhooks and `sdk/`.
 
 ## Honest limits
 
@@ -142,8 +146,12 @@ Planned, marked (proposed): `core/rules.py`, `core/toolintegrity/`,
   claimed.
 - The gate cannot stop an application that does not call it. The gateway does not call the
   gate for model responses today.
-- Poisoning scanning will be probabilistic, and hash pinning will not catch changed server
-  code.
+- Poisoning scanning is heuristic, and hash pinning will not catch changed server code.
+- The connector is simulated. It proves the authorization and credential checks but does
+  not call a real MCP server.
+- An unregistered tool still passes the gate. A registered blocked or changed definition
+  is denied.
+- Rule rate and value counters are in memory and reset on restart.
 - Requester identity is asserted by the calling application.
 - Bypass will be detected, not prevented.
 - No output inspection, no classifier, no streaming.

@@ -1,6 +1,6 @@
 # Known limitations
 
-Checked against the code on **13 December 2026**. This file is the source of truth for
+Checked against the code on **14 December 2026**. This file is the source of truth for
 limits. Do not describe any item here as protected, complete or guaranteed.
 
 ## 1. What is not built
@@ -8,8 +8,10 @@ limits. Do not describe any item here as protected, complete or guaranteed.
 - **The action gate exists as an API, not as an interceptor.** `POST /v1/gate/check`,
   signed authorizations and `POST /v1/tools/consume` are built, but a model can still
   request a tool call and the application can run it without calling the gate.
-- **Connectors, approvals and quarantine.** No connector broker, no approval rows and no
-  agent quarantine route yet.
+- **The connector is simulated.** `core/connectors.py` and `POST /v1/tools/invoke` prove
+  the server scope, the credential check and the single-use consume. They do not open a
+  network connection, do not call a real MCP server and do not read a secret vault. The
+  server's `credential_ref` is a name, not a secret store.
 - **Real login, built with limits.** Passwords are Argon2id (`argon2-cffi`), and older
   PBKDF2 rows are replaced at the next sign-in. `python -m custos.bootstrap` creates the
   first project and Org Admin once. Every `/admin` route uses `require_role(...)`, and
@@ -21,12 +23,19 @@ limits. Do not describe any item here as protected, complete or guaranteed.
 - **The bootstrap command needs migrated tables.** It refuses to run when an active user
   exists. Run `alembic upgrade head` first, and do not run it against a database that
   already has users.
-- **Alerts and webhooks.** No alert table, route or delivery.
-- **Tool-server registry, pinning and scanning.** The tables exist and the gate compares
-  a registered definition with its pinned hash, but there is no outbound fetch, no SSRF
-  guard, no scan and no route to register a server or approve a definition.
-- **Business-defined rules.** Policy YAML supports mode, refusal text, placeholder and
-  thresholds only.
+- **Alert delivery, with limits.** A webhook URL and a retry count are settings. The
+  background loop sends open alerts and records each attempt; `POST /admin/alerts/dispatch`
+  sends on demand. The payload holds identifiers only. There is no email channel and no
+  de-duplication across time windows. Two app processes can send the same alert, because
+  the loop does not take a lease.
+- **Tool-server registry, pinning and scanning, with limits.** A Policy Admin registers a
+  server, and discovery fetches its tool list through the SSRF guard. Each definition is
+  pinned and scanned, and an Approver approves it. A server can be refreshed on demand and
+  deleted. There is no scheduled re-fetch and no real MCP handshake. A scan is heuristic.
+- **Business-defined rules, with limits.** `core/rules.py` implements the grammar in
+  `docs/rules-spec.md`. A dry run checks a candidate pack against recorded tool calls, and
+  rollback creates a new active version. Rate and value counters live in memory and reset
+  on restart. The version history is not hash-chained.
 - **Classifiers, LLM judge, evaluation harness, streaming, output inspection, extra
   providers, session-risk model.** Out of scope or later.
 
@@ -44,8 +53,9 @@ limits. Do not describe any item here as protected, complete or guaranteed.
   view.
 - **Assistant text is scored like user text.** A compromised assistant message in history
   has the same weight as a user message.
-- **Tool metadata is not scanned yet.** There is no `tool_metadata` channel. A poisoned
-  tool description is not inspected.
+- **Tool metadata is scanned with the text heuristics.** There is no separate
+  `tool_metadata` channel or dedicated model. A poisoned description that uses new wording
+  can pass. The scan reads the name, description and schema descriptions only.
 - **Weights and thresholds are PROVISIONAL.** They are hand-chosen in
   `core/scoring.py` and are not a benchmark. No protection rate is claimed.
 - **Detection quality is not measured.** There is no evaluation harness in scope, and no
@@ -68,7 +78,9 @@ limits. Do not describe any item here as protected, complete or guaranteed.
 - **Fail-open is marked but still forwards.** With `fail_mode=open` and a failed audit
   commit, the request is forwarded with `X-Custos-Inspected: uninspected`.
 - **No rate limiting or quotas.** Flooding is bounded only by body and message limits.
-- **No retention job.** `retention_days` is stored and never enforced.
+- **Retention is a command, not a scheduled job.** `python -m custos.retention` counts
+  proxy requests past each project's `retention_days`; `--apply` deletes them. Nothing
+  runs it on a schedule. It keeps gate decisions, approvals, authorizations and alerts.
 
 ## 4. Audit and operational limits
 
@@ -89,25 +101,28 @@ limits. Do not describe any item here as protected, complete or guaranteed.
 These apply once the new features exist. They must be repeated beside the matching claim.
 
 - **Poisoning detection is probabilistic.** A novel poisoned definition can pass. Scanning
-  is a finding, not a proof.
+  is a finding, not a proof. The scan runs at discovery time, not on every fetch.
 - **Hash pinning does not catch changed server code.** An unchanged definition can front
   changed behaviour.
 - **Requester identity is asserted by the calling application.** Custos does not prove
   it unless the caller signs it. Effective authority limits the damage but does not remove
   the risk.
-- **An unregistered tool is not blocked.** The gate blocks a registered definition whose
-  hash differs from its pinned hash and marks that definition `blocked`. When no
-  `tool_definitions` row matches the tool, the local stub passes: registry-wide blocking
-  needs Backend B's `core.tool_integrity.verify`. Step 2 (registered and approved server)
-  is therefore not enforced yet.
+- **An unregistered tool passes by default.** `core/tool_integrity.verify` denies a
+  registered definition that is blocked, pending or changed. When no `tool_definitions`
+  row matches the tool, it returns `unknown` and the gate passes. A Policy Admin can set
+  `require_registered_tools` on the project; then the gate denies an unregistered tool.
 - **The authorization lifetime is a local default.** Normal authorizations live five
   minutes (`core/authorizations.py::NORMAL_TTL`) until `docs/open-questions.md` fixes the
   value. Exception authorizations exist in the model but no route issues one.
+- **A shadow tool is blocked by bare name only.** A renamed tool, or one on a server with
+  a different bare name, is not caught by the shadowing check.
 - **A consume is not idempotent, by design.** A connector that loses the response to a
   successful consume cannot replay it: the token is already `consumed`, so the retry
   returns 409. The connector must treat 409 after a lost response as success.
-- **`execution_id` is not stored.** `POST /v1/tools/consume` returns a fresh UUID, but
-  nothing stores it until `POST /v1/tools/report` is built.
+- **Bypass detection is after the fact.** `POST /v1/tools/consume` stores its
+  `execution_id`, and `POST /v1/tools/report` matches a reported execution to it. A report
+  with no consumed authorization raises a critical alert. The platform cannot undo the
+  action, and a connector that never reports is not seen.
 - **The gate stores the idempotency row but nothing clears old rows.** A record expires
   after 24 hours and is replaced on the next call with the same key, but no job deletes
   expired rows from `idempotency_keys`.
@@ -127,17 +142,21 @@ These apply once the new features exist. They must be repeated beside the matchi
 - **Self-approval is checked only when a platform user requested.** The gate creates its
   approvals with no platform requester, because the caller is an agent. The check in
   `core/separation.py` applies to approvals that name a user.
-- **The rule-activation check has no route yet.** `core.separation.check_rule_activation`
-  is tested and ready, but `POST /admin/rules/{version}/activate` belongs to Backend B
-  and is still proposed.
+- **Rule activation needs a second person, or the logged demo exception.**
+  `POST /admin/rules/activate` calls `core.separation.check_rule_activation`. The
+  one-admin demo passes `single_admin_exception`, which logs the use. The author and the
+  activator are the same signed-in user in this build, so the exception is the only
+  single-user path.
 - **Bypass is detected, not prevented.** A connector that skips the consume call can act;
   the platform raises an alert afterwards.
 - **No output inspection.** Model responses are not checked for secrets, canaries, PII or
   URLs.
 - **Annotations are hints.** `readOnlyHint` and similar fields do not set risk classes;
   Custos's own rules do.
-- **Cross-server flow matching is string or hash based.** Encoded or transformed data can
-  pass.
+- **Cross-server flow matching trusts the caller.** The `forbid_flow` rule compares the
+  asserted `context.source_server` with the target server prefix. A caller that sends no
+  source server, or a false one, is not caught. The check is label-based, not data-flow
+  proof.
 - **A full key compromise breaks authorization authenticity.** Rotatable key IDs reduce the
   window, not the impact.
 - **No rollback of completed actions.** Out of scope.

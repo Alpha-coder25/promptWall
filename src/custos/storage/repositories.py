@@ -28,8 +28,15 @@ from custos.storage.models import (
     Project,
     RequesterProfile,
     RequestRecord,
+    RulePack,
+    ToolAuthorization,
     ToolCall,
     ToolDefinition,
+    ToolFinding,
+    ToolServer,
+)
+from custos.storage.models import (
+    ApiKey as ApiKeyModel,
 )
 
 KEY_PREFIX = "pw_live_"
@@ -641,6 +648,178 @@ async def get_alert(
 ) -> Alert | None:
     result = await session.execute(
         select(Alert).where(Alert.id == alert_id, Alert.project_id == project_id)
+    )
+    return result.scalar_one_or_none()
+
+
+async def list_api_keys(session: AsyncSession, *, project_id: uuid.UUID) -> list[ApiKeyModel]:
+    """The project's keys. The hash is never returned to a caller."""
+    result = await session.execute(
+        select(ApiKeyModel)
+        .where(ApiKeyModel.project_id == project_id)
+        .order_by(ApiKeyModel.created_at.desc())
+    )
+    return list(result.scalars().all())
+
+
+async def set_require_registered_tools(
+    session: AsyncSession, *, project_id: uuid.UUID, required: bool
+) -> Project | None:
+    """Set the registry switch inside the caller's transaction. Does not commit."""
+    project = await get_project(session, project_id=project_id)
+    if project is None:
+        return None
+    project.require_registered_tools = required
+    await session.flush()
+    return project
+
+
+async def get_authorization_by_execution(
+    session: AsyncSession, *, project_id: uuid.UUID, execution_id: uuid.UUID
+) -> ToolAuthorization | None:
+    result = await session.execute(
+        select(ToolAuthorization).where(
+            ToolAuthorization.project_id == project_id,
+            ToolAuthorization.execution_id == execution_id,
+        )
+    )
+    return result.scalar_one_or_none()
+
+
+async def list_recent_tool_calls(
+    session: AsyncSession, *, project_id: uuid.UUID, limit: int = 100
+) -> list[ToolCall]:
+    result = await session.execute(
+        select(ToolCall)
+        .where(ToolCall.project_id == project_id)
+        .order_by(ToolCall.created_at.desc())
+        .limit(limit)
+    )
+    return list(result.scalars().all())
+
+
+async def get_rule_pack(
+    session: AsyncSession, *, project_id: uuid.UUID, pack_id: uuid.UUID
+) -> RulePack | None:
+    result = await session.execute(
+        select(RulePack).where(RulePack.project_id == project_id, RulePack.id == pack_id)
+    )
+    return result.scalar_one_or_none()
+
+
+async def list_pending_alerts(
+    session: AsyncSession, *, project_id: uuid.UUID | None = None, limit: int = 20
+) -> list[Alert]:
+    """Alerts that have not been delivered to the webhook yet."""
+    statement = select(Alert).where(Alert.delivery_status == "pending", Alert.status == "open")
+    if project_id is not None:
+        statement = statement.where(Alert.project_id == project_id)
+    statement = statement.order_by(Alert.created_at).limit(limit)
+    result = await session.execute(statement)
+    return list(result.scalars().all())
+
+
+async def get_active_rule_pack(session: AsyncSession, *, project_id: uuid.UUID) -> RulePack | None:
+    """The one active pack for a project, or None when no pack is active."""
+    result = await session.execute(
+        select(RulePack).where(RulePack.project_id == project_id, RulePack.active.is_(True))
+    )
+    return result.scalar_one_or_none()
+
+
+async def list_rule_packs(
+    session: AsyncSession, *, project_id: uuid.UUID, limit: int = 50
+) -> list[RulePack]:
+    result = await session.execute(
+        select(RulePack)
+        .where(RulePack.project_id == project_id)
+        .order_by(RulePack.version.desc())
+        .limit(limit)
+    )
+    return list(result.scalars().all())
+
+
+async def activate_rule_pack(
+    session: AsyncSession,
+    *,
+    project_id: uuid.UUID,
+    document: dict[str, Any],
+    created_by: str,
+) -> RulePack:
+    """Deactivate the current pack and insert the next version. Does not commit."""
+    current = await get_active_rule_pack(session, project_id=project_id)
+    version = 1
+    if current is not None:
+        current.active = False
+        version = current.version + 1
+    else:
+        previous = (
+            await session.execute(
+                select(RulePack.version)
+                .where(RulePack.project_id == project_id)
+                .order_by(RulePack.version.desc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        if previous is not None:
+            version = int(previous) + 1
+    pack = RulePack(
+        project_id=project_id,
+        pack=str(document["pack"]),
+        version=version,
+        document=document,
+        active=True,
+        created_by=created_by,
+    )
+    session.add(pack)
+    await session.flush()
+    return pack
+
+
+async def get_tool_server(
+    session: AsyncSession, *, project_id: uuid.UUID, server_id: uuid.UUID
+) -> ToolServer | None:
+    result = await session.execute(
+        select(ToolServer).where(ToolServer.project_id == project_id, ToolServer.id == server_id)
+    )
+    return result.scalar_one_or_none()
+
+
+async def get_tool_server_by_name(
+    session: AsyncSession, *, project_id: uuid.UUID, name: str
+) -> ToolServer | None:
+    result = await session.execute(
+        select(ToolServer).where(ToolServer.project_id == project_id, ToolServer.name == name)
+    )
+    return result.scalar_one_or_none()
+
+
+async def list_tool_servers(session: AsyncSession, *, project_id: uuid.UUID) -> list[ToolServer]:
+    result = await session.execute(
+        select(ToolServer).where(ToolServer.project_id == project_id).order_by(ToolServer.name)
+    )
+    return list(result.scalars().all())
+
+
+async def list_tool_findings(
+    session: AsyncSession, *, project_id: uuid.UUID, limit: int = 100
+) -> list[ToolFinding]:
+    result = await session.execute(
+        select(ToolFinding)
+        .where(ToolFinding.project_id == project_id)
+        .order_by(ToolFinding.created_at.desc())
+        .limit(limit)
+    )
+    return list(result.scalars().all())
+
+
+async def get_tool_definition(
+    session: AsyncSession, *, project_id: uuid.UUID, definition_id: uuid.UUID
+) -> ToolDefinition | None:
+    result = await session.execute(
+        select(ToolDefinition).where(
+            ToolDefinition.project_id == project_id, ToolDefinition.id == definition_id
+        )
     )
     return result.scalar_one_or_none()
 

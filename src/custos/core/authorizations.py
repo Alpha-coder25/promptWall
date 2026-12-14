@@ -291,13 +291,14 @@ async def consume_authorization(
     if tool != claims.tool or arguments_hash != claims.arguments_hash:
         raise AuthorizationMismatch("the request does not match the authorized action")
 
+    execution_id = uuid.uuid4()
     result = await session.execute(
         update(ToolAuthorization)
         .where(
             ToolAuthorization.id == record.id,
             ToolAuthorization.status == "issued",
         )
-        .values(status="consumed", consumed_at=current)
+        .values(status="consumed", consumed_at=current, execution_id=execution_id)
     )
     if getattr(result, "rowcount", 0) != 1:
         await session.rollback()
@@ -310,7 +311,7 @@ async def consume_authorization(
         agent_id=str(record.agent_id),
         tool=claims.tool,
     )
-    return current, uuid.uuid4()
+    return current, execution_id
 
 
 __all__ = [

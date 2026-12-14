@@ -117,18 +117,19 @@ is required: a repeat of the same request returns the stored response with
 same key returns 409 `conflict`; a record older than 24 hours is replaced.
 Effective authority (`core/authority.py`) intersects the agent grants, the requester
 profile scopes and the task scope. Rules go through `core/gate.py::evaluate_rules`,
-which calls `core/rules.py` when Backend B ships it and otherwise allows.
+which calls `core/rules.py` with the active pack's rules loaded from `rule_packs`; the
+evaluator allows when no pack is active.
 An allowed call returns `authorization: {token, kind, expires_at}`. The token is signed
 with the project key and binds the tenant, the agent, the tool call, the tool name and
 the argument hash. Its nonce is written to `tool_authorizations` with the tool call, so
 a retry of the same `Idempotency-Key` returns the same token.
 A held call (`needs_approval`) writes a pending `approvals` row in the same transaction,
 bound to the argument hash, and returns `approval_request: {id, status, expires_at}`.
-The definition-hash check (step 3 of `docs/TRD.md` §3) uses a local stub until Backend B
-ships `core.tool_integrity.verify`: the stub blocks a registered definition whose current
-hash differs from its pinned hash and marks it `blocked`, but it cannot block a tool that
-has no definition row.
-The `untrusted_content` flag is recorded and ignored until Day 12.
+The definition-hash check (step 3 of `docs/TRD.md` §3) calls
+`core.tool_integrity.verify`. It denies a registered definition that is blocked, pending
+or changed, and marks a changed definition `blocked`. A tool with no definition row is
+`unknown` and passes; registry-wide blocking is not enforced.
+The `untrusted_content` flag holds a write or execute call for approval (step 8).
 
 | Request field | Type | Required | Meaning |
 | --- | --- | --- | --- |
@@ -266,49 +267,62 @@ be demoted or disabled (409). A duplicate email returns 409. `invited` is reserv
 future invite flow and is not accepted by `POST` in this release. Idempotency: required on
 create and patch.
 
-## 9. Rules and packs (proposed)
+## 9. Rules and packs (built)
 
 | Endpoint | Request | Response | Role |
 | --- | --- | --- | --- |
-| `GET /admin/rules` | cursor, limit | `{versions[], active_version}` | Viewer |
-| `POST /admin/rules` | `{pack_yaml}` | 201 `{version, valid: true}` | Policy Admin |
-| `GET /admin/rules/{version}` | none | `{version, yaml, author, active}` | Viewer |
-| `POST /admin/rules/{version}/activate` | `{comment?}` | `{active_version}` | Policy Admin, not the author |
-| `GET /admin/packs` | none | `{packs[]}` | Viewer |
+| `GET /admin/rules` | none | `{packs[]}` with `rule_ids` | Viewer |
+| `POST /admin/rules/activate` | `{pack_yaml, single_admin_exception?}` | 201 `{pack}` | Policy Admin, not the author |
+| `GET /admin/rules/active` | none | `{pack}` or `{pack: null}` | Viewer |
 
-Errors: 422 `rule_invalid` with a list of `{rule_id, field, code}`. Activation by the
-author returns 409 unless the logged rule-activation exception applies. Idempotency: required on
-create and activate.
+Errors: 400 `invalid_rule_pack` with the code, rule ID and field of the first problem.
+Activation by the author returns 409 `self_activation` unless
+`single_admin_exception` is true, which logs `separation_bootstrap_exception`. A rejected
+pack leaves the current version active.
 
-The activation check is ready and owned by Backend A: `core.separation.check_rule_activation(
-author_id, activator_id, single_admin_exception=False)` raises
-`SeparationOfDutiesBreach` with reason `self_activation`, or logs
-`separation_bootstrap_exception` when the caller asks for the one-admin demo path. Backend B
-calls it in `POST /admin/rules/{version}/activate`. The route itself stays proposed.
+Stored packs live in `rule_packs`, one active version per project. The gate passes the
+active rules to `core/rules.evaluate`. `packs/call-centre-v1.yaml` and
+`packs/tyre-factory-v1.yaml` are the two shipped packs. `POST /admin/rules` (create only),
+`GET /admin/rules/{version}`, `/admin/packs`, dry-run and rollback are still proposed.
 
-## 10. Tool servers and definitions (proposed)
+## 10. Tool servers and definitions (built)
 
 | Endpoint | Request | Response | Role |
 | --- | --- | --- | --- |
-| `GET /admin/tool-servers` | cursor, limit | `{servers[], next_cursor}` | Viewer |
+| `GET /admin/tool-servers` | none | `{servers[]}` with definitions | Viewer |
 | `POST /admin/tool-servers` | `{name, url, credential_ref}` | 201 `{server}` | Policy Admin |
-| `GET /admin/tool-servers/{id}/definitions` | none | `{definitions[], diffs[]}` | Viewer |
-| `POST /admin/tool-definitions/{id}/approve` | `{pinned_hash, comment?}` | `{definition}` | Approver |
-| `GET /admin/tool-findings` | `severity`, cursor, limit | `{findings[], next_cursor}` | Viewer |
+| `POST /admin/tool-servers/{id}/discover` | none | `{server, definitions[]}` | Policy Admin |
+| `GET /admin/tool-definitions` | none | `{definitions[]}` | Viewer |
+| `POST /admin/tool-definitions/{id}/approve` | none | `{definition}` | Approver |
+| `GET /admin/tool-findings` | none | `{findings[]}` | Viewer |
 
-Errors: 400 for a URL blocked by the SSRF guard, 409 for a hash mismatch or a definition
-already approved, 503 when the server cannot be fetched. Idempotency: required on create
-and approve.
+Registration checks the URL with `core/netguard`. It returns 400 `unsafe_target` for a
+non-HTTP scheme, URL credentials, a blocked host, or a non-public resolved address.
+Discovery fetches JSON under `{"tools": [{name, description, inputSchema}]}`, names each
+as `server.tool`, pins the hash, scans the metadata and stores findings. A high finding or
+a shadowing name stores the definition as `blocked`. Approve returns 409
+`definition_blocked`, `definition_changed` or `open_finding` when the definition cannot be
+approved. `GET /admin/tool-servers/{id}/definitions`, delete and a key list are still
+proposed.
 
-## 11. Alerts (proposed)
+## 11. Alerts and the connector (built)
 
 | Endpoint | Request | Response | Role |
 | --- | --- | --- | --- |
 | `GET /admin/alerts` | `severity`, `status`, cursor, limit | `{alerts[], next_cursor}` | Viewer |
 | `POST /admin/alerts/{id}/acknowledge` | none | `{alert}` | Analyst |
 
-Delivery: dashboard always; webhook with retry; email optional. Duplicate alerts are
-suppressed by `dedupe_key` and window. Idempotency: acknowledge is naturally idempotent.
+Duplicate alerts are suppressed by `dedupe_key` and a five-minute window. Webhook and
+email delivery are still proposed.
+
+| Endpoint | Request | Response | Role |
+| --- | --- | --- | --- |
+| `POST /v1/tools/invoke` | `{server, tool, arguments, authorization}` | `{executed, server, tool, execution_id, consumed_at}` | Project key |
+
+The connector owns one server, refuses a credential in the arguments with 403
+`token_passthrough` and writes an alert, then consumes the authorization. A replay, a
+changed argument hash or an expired token returns 401, 409 or 410. The action is
+simulated; no real MCP server is called.
 
 ## 12. Events, export, projects and keys (extend)
 

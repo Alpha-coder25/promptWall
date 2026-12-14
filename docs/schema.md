@@ -26,6 +26,7 @@ and `docs/openapi.yaml` for the frozen wire contract.
 | --- | --- | --- |
 | `0002_admin_roles` | Extend `admin_users` per `docs/TRD.md` §7.1: add `project_id`, `password_hash`, `status`; map `viewer`/`admin` to `viewer`/`org_admin`; disable all existing rows; replace the role check, add the status check, the conditional checks and two indexes | 2 |
 | `0003_governance_schema` | Create the twelve new tables in order, add `prev_hash` and `row_hash` to `requests`, seed nothing | 2 |
+| `0005_rule_packs` | Add `rule_packs` for the active business rule pack; revision `d9f1c3a7b2e4` | 15 |
 
 Both migrations are one head, applied in order, and must run on PostgreSQL and SQLite
 (batch mode where SQLite cannot alter a constraint in place). No migration seeds demo data;
@@ -320,6 +321,25 @@ keeps that out of every feature table (D1.9).
 Constraints and indexes: unique `(project_id, endpoint, key)`, `ix_idempotency_keys_expires`
 (`expires_at`). Rows are scoped per project and per endpoint; the same key on another
 endpoint is a different row.
+
+### 4.13 `rule_packs` — one active business rule pack per project
+
+The gate reads the active pack and passes its rules to `core/rules.evaluate`. The
+document is validated before the row is written.
+
+| Column | Type | Null | Default | Rule |
+| --- | --- | --- | --- | --- |
+| `id` | UUID | No | app | PK |
+| `project_id` | UUID | No | — | FK `projects.id` RESTRICT |
+| `pack` | String(120) | No | — | Pack name from the document |
+| `version` | Integer | No | — | Starts at 1, increments per activation |
+| `document` | JSON | No | — | Validated pack, including `rules` |
+| `active` | Boolean | No | true | One active row per project |
+| `created_by` | String(200) | No | `system` | Email of the activator |
+| `created_at` | timestamptz | No | app | — |
+
+Constraints and indexes: unique `(project_id, version)`, partial unique
+`uq_active_rule_pack` (`project_id`) where `active`, check `version >= 1`.
 
 ## 5. Reserved values
 

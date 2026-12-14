@@ -17,7 +17,7 @@ from custos.storage.models import ToolAuthorization, ToolCall, ToolDefinition, T
 from custos.storage.repositories import create_agent, replace_agent_permissions
 from tests.conftest import Tenant
 
-REFUND_GRANT = {
+REFUND_GRANT: dict[str, Any] = {
     "tool_name": "crm.refund",
     "action": "execute",
     "data_scope": ["customer"],

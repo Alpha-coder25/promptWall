@@ -44,6 +44,13 @@ class Settings(BaseSettings):
     circuit_breaker_failures: int = Field(default=5, gt=0)
     circuit_breaker_reset_seconds: float = Field(default=30.0, gt=0)
 
+    # Alert webhook. When unset, alerts stay in the dashboard and nothing is sent.
+    alert_webhook_url: str | None = None
+    alert_webhook_timeout_seconds: float = Field(default=5.0, gt=0)
+    alert_webhook_max_attempts: int = Field(default=3, ge=1, le=10)
+    alert_webhook_retry_seconds: float = Field(default=0.5, ge=0)
+    alert_dispatch_interval_seconds: float = Field(default=15.0, gt=0)
+
     config_dir: Path = Field(default_factory=_default_config_dir)
     auto_create_schema: bool = False
 

@@ -5,6 +5,11 @@ Owner: Backend B. Features: B1, B2, B5, B6, D1–D6, A6, E1, E2, G1, G3, I1, I4.
 Rough estimate: about 14 working days for Must and Should items. This is a rough
 estimate, not a commitment.
 
+**Build status (14 December 2026):** steps 1 to 8 of `docs/plans/backend-b-build.md`
+are done for this repository: rules, packs, tool integrity, SSRF guard, registry,
+scan, approval and a simulated connector. Not done: webhooks, dry-run, rollback,
+real MCP transport, secret vault and a key list.
+
 ## 1. Files owned (proposed)
 
 `core/rules.py`, `core/toolintegrity/`, `core/netguard.py`, `core/alerts.py`,

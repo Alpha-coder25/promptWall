@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -19,9 +20,12 @@ from custos.api.routes_approvals import router as approvals_router
 from custos.api.routes_auth import router as auth_router
 from custos.api.routes_gate import router as gate_router
 from custos.api.routes_proxy import router as proxy_router
+from custos.api.routes_rules import router as rules_router
+from custos.api.routes_tool_servers import router as tool_servers_router
 from custos.api.routes_tools import router as tools_router
 from custos.api.schemas import ApiError
 from custos.core.config import Settings, get_settings
+from custos.core.webhooks import deliver_pending
 from custos.detection.taxonomy import load_taxonomy, seed_taxonomy
 from custos.providers.base import CircuitBreaker
 from custos.providers.openai_compat import OpenAICompatProvider
@@ -61,7 +65,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ),
         )
         app.state.provider = provider
+
+        dispatch_task: asyncio.Task[None] | None = None
+        if resolved.alert_webhook_url is not None:
+
+            async def dispatch_loop() -> None:
+                while True:
+                    try:
+                        async with db.session() as session:
+                            await deliver_pending(session, resolved)
+                            await session.commit()
+                    except Exception as exc:  # noqa: BLE001 - the loop must survive
+                        logger.warning("alert_dispatch_failed", error_type=type(exc).__name__)
+                    await asyncio.sleep(resolved.alert_dispatch_interval_seconds)
+
+            dispatch_task = asyncio.create_task(dispatch_loop())
+
         yield
+        if dispatch_task is not None:
+            dispatch_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await dispatch_task
         await provider.aclose()
         await db.close()
 
@@ -131,6 +155,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(tools_router)
     app.include_router(admin_router)
     app.include_router(alerts_router)
+    app.include_router(rules_router)
+    app.include_router(tool_servers_router)
 
     @app.get("/healthz")
     async def healthz(request: Request) -> JSONResponse:

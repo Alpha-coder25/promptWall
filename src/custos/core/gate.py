@@ -52,7 +52,9 @@ from custos.core.untrusted_context import UNTRUSTED_CONTENT_REASON, requires_app
 from custos.storage.models import ToolAuthorization, ToolCall, ToolDefinition
 from custos.storage.repositories import (
     find_idempotency_key,
+    get_active_rule_pack,
     get_agent,
+    get_project,
     list_agent_permissions,
     list_tool_definitions,
     save_idempotency_key,
@@ -88,6 +90,7 @@ class CallContext:
     untrusted_content: bool = False
     request_id: str | None = None
     data_scope: tuple[str, ...] = ()
+    source_server: str | None = None
 
 
 @dataclass(frozen=True)
@@ -184,14 +187,20 @@ def _definition_matches(tool: str, definition: ToolDefinition) -> bool:
     return definition.name == tool or tool.endswith(f".{definition.name}")
 
 
-def _stub_tool_integrity(tool: str, definitions: list[ToolDefinition]) -> IntegrityResult:
+def _stub_tool_integrity(
+    tool: str, definitions: list[ToolDefinition], *, require_registered: bool = False
+) -> IntegrityResult:
     """Compare the current definition with its pinned hash.
 
-    This is the local stub for step 3 of the enforcement order. Backend B replaces it
-    with `core.tool_integrity.verify`. When no definition is registered for the tool,
-    the stub passes: registry-wide blocking needs the tool registry from Backend B.
+    `core.tool_integrity.verify` replaces this stub. An unregistered tool passes
+    unless the project requires every tool to be registered.
     """
     candidates = [item for item in definitions if _definition_matches(tool, item)]
+    if not candidates and require_registered:
+        return IntegrityResult(
+            allowed=False,
+            reason=f"The tool {tool} is not registered in this project.",
+        )
     for definition in candidates:
         if definition.status == "blocked":
             return IntegrityResult(
@@ -208,17 +217,23 @@ def _stub_tool_integrity(tool: str, definitions: list[ToolDefinition]) -> Integr
     return IntegrityResult(allowed=True, reason="The definition matches its pinned hash.")
 
 
-def evaluate_tool_integrity(tool: str, definitions: list[ToolDefinition]) -> IntegrityResult:
+def evaluate_tool_integrity(
+    tool: str,
+    definitions: list[ToolDefinition],
+    *,
+    require_registered: bool = False,
+) -> IntegrityResult:
     """Call B's tool integrity module when it exists, otherwise the local stub."""
     try:
         integrity = importlib.import_module("custos.core.tool_integrity")
     except ModuleNotFoundError as exc:
         if exc.name != "custos.core.tool_integrity":
             raise
-        return _stub_tool_integrity(tool, definitions)
+        return _stub_tool_integrity(tool, definitions, require_registered=require_registered)
     result = integrity.verify(
         {
             "tool": tool,
+            "require_registered": require_registered,
             "definitions": [
                 {
                     "id": str(item.id),
@@ -261,8 +276,17 @@ def evaluate_rules(payload: dict[str, Any]) -> RuleEvaluation:
     return _coerce_rule_evaluation(rule_engine.evaluate(payload))
 
 
-def _rule_payload(call: GateCall, *, agent_id: uuid.UUID, agent_name: str) -> dict[str, Any]:
+def _rule_payload(
+    call: GateCall,
+    *,
+    agent_id: uuid.UUID,
+    agent_name: str,
+    project_id: uuid.UUID,
+    rules: list[Any] | None,
+) -> dict[str, Any]:
     return {
+        "project_id": str(project_id),
+        "rules": rules,
         "tool": call.tool,
         "agent": agent_name,
         "agent_id": str(agent_id),
@@ -275,6 +299,7 @@ def _rule_payload(call: GateCall, *, agent_id: uuid.UUID, agent_name: str) -> di
             "untrusted_content": call.context.untrusted_content,
             "request_id": call.context.request_id,
             "data_scope": list(call.context.data_scope),
+            "source_server": call.context.source_server,
         },
     }
 
@@ -303,6 +328,7 @@ def _request_hash(call: GateCall) -> str:
                     "untrusted_content": call.context.untrusted_content,
                     "request_id": call.context.request_id,
                     "data_scope": list(call.context.data_scope),
+                    "source_server": call.context.source_server,
                 },
             }
         ).encode("utf-8")
@@ -492,9 +518,13 @@ async def check_action(
     agent = await get_agent(session, project_id=project_id, agent_id=agent_id)
     if agent is None:
         raise GateRecordingError("agent row disappeared during the check")
+    project = await get_project(session, project_id=project_id)
+    if project is None:
+        raise GateRecordingError("project row disappeared during the check")
 
     permissions = await list_agent_permissions(session, project_id=project_id, agent_id=agent_id)
     definitions = await list_tool_definitions(session, project_id=project_id)
+    active_pack = await get_active_rule_pack(session, project_id=project_id)
     requester = await upsert_requester_profile(
         session,
         project_id=project_id,
@@ -523,7 +553,11 @@ async def check_action(
         )
     )
 
-    integrity = evaluate_tool_integrity(call.tool, definitions)
+    integrity = evaluate_tool_integrity(
+        call.tool,
+        definitions,
+        require_registered=project.require_registered_tools,
+    )
     if not integrity.allowed and integrity.definition_id is not None:
         # A changed definition is quarantined with the decision, in the same commit.
         for definition in definitions:
@@ -542,7 +576,17 @@ async def check_action(
     else:
         try:
             evaluation = evaluate_rules(
-                _rule_payload(call, agent_id=agent.id, agent_name=agent.name)
+                _rule_payload(
+                    call,
+                    agent_id=agent.id,
+                    agent_name=agent.name,
+                    project_id=project_id,
+                    rules=(
+                        list(active_pack.document.get("rules") or [])
+                        if active_pack is not None
+                        else None
+                    ),
+                )
             )
         except Exception as exc:
             # A broken rule engine must not allow a call.

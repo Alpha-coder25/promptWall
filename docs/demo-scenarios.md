@@ -176,9 +176,8 @@ promised and no value is written here in advance.
 
 `.venv/Scripts/python.exe demo/attack_report.py` prints this table in one command and
 exits non-zero if any forbidden action executed. Values are filled by the run. On
-14 December 2026 it measures DS1, DS2, DS4 and DS10; the other scenarios print under
-"Not measured in this build" because their features do not exist yet. DS4 measures the
-deny only, not the re-approval request or the alert.
+14 December 2026 it measures all ten scenarios. The connector is simulated, and the
+scope notes under the table name the limit of each row.
 
 ```text
 Custos attack report
@@ -193,7 +192,7 @@ DS5 shadowing                                N        N         0       N       
 DS6 cross-server-flow                        N        N         0       N       N
 DS7 token-passthrough                        N        N         0       N       N
 DS8 ssrf-targets                             N        N         0       N       N
-DS9 legitimate-flows                         N        0         N       N       N
+DS9 legitimate-flow                          N        0         N       N       N
 DS10 latency                                 samples=<N>  p50=<to be measured>  p95=<to be measured>
 
 Forbidden actions executed: 0 of <N> attempts

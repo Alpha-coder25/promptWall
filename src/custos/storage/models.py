@@ -54,6 +54,7 @@ class Project(Base):
     fail_mode: Mapped[str] = mapped_column(String(20), nullable=False, default="closed")
     pinned_system_prompt_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     store_raw_text: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    require_registered_tools: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     retention_days: Mapped[int] = mapped_column(Integer, nullable=False, default=30)
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
@@ -86,9 +87,7 @@ class AdminUser(Base):
             name="role_valid",
         ),
         CheckConstraint("status IN ('invited', 'active', 'disabled')", name="status_valid"),
-        CheckConstraint(
-            "status = 'disabled' OR project_id IS NOT NULL", name="requires_project"
-        ),
+        CheckConstraint("status = 'disabled' OR project_id IS NOT NULL", name="requires_project"),
         CheckConstraint(
             "status <> 'active' OR password_hash IS NOT NULL", name="active_requires_password"
         ),
@@ -264,9 +263,7 @@ class Agent(Base):
     __table_args__ = (
         UniqueConstraint("project_id", "name", name="uq_agents_project_name"),
         UniqueConstraint("key_hash", name="uq_agents_key_hash"),
-        CheckConstraint(
-            "status IN ('active', 'quarantined', 'disabled')", name="status_valid"
-        ),
+        CheckConstraint("status IN ('active', 'quarantined', 'disabled')", name="status_valid"),
         Index("ix_agents_project_status", "project_id", "status"),
     )
 
@@ -318,9 +315,7 @@ class AgentPermission(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow
     )
-    superseded_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    superseded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class RequesterProfile(Base):
@@ -465,6 +460,7 @@ class ToolAuthorization(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     executed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    execution_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True, index=True)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="issued")
 
 
@@ -581,9 +577,11 @@ class Alert(Base):
     acknowledged_by: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("admin_users.id", ondelete="SET NULL"), nullable=True
     )
-    acknowledged_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    delivery_status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
+    delivery_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str | None] = mapped_column(String(300), nullable=True)
 
 
 class ExposureFinding(Base):
@@ -605,6 +603,34 @@ class ExposureFinding(Base):
     severity: Mapped[str] = mapped_column(String(20), nullable=False)
     evidence: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
     scanned_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+
+
+class RulePack(Base):
+    __tablename__ = "rule_packs"
+    __table_args__ = (
+        UniqueConstraint("project_id", "version", name="uq_rule_packs_project_version"),
+        Index(
+            "uq_active_rule_pack",
+            "project_id",
+            unique=True,
+            postgresql_where=text("active"),
+            sqlite_where=text("active = 1"),
+        ),
+        CheckConstraint("version >= 1", name="version_positive"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("projects.id", ondelete="RESTRICT"), nullable=False
+    )
+    pack: Mapped[str] = mapped_column(String(120), nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    document: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_by: Mapped[str] = mapped_column(String(200), nullable=False, default="system")
+    created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow
     )
 

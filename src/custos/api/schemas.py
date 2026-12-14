@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -169,6 +170,57 @@ class GateContextIn(BaseModel):
     untrusted_content: bool = False
     request_id: str | None = Field(default=None, max_length=200)
     data_scope: list[str] = Field(default_factory=list)
+    source_server: str | None = Field(default=None, max_length=120)
+
+
+class RuleActivateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    pack_yaml: str = Field(min_length=1, max_length=200_000)
+    single_admin_exception: bool = False
+
+
+class ToolServerCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=120, pattern="^[a-z0-9][a-z0-9_-]*$")
+    url: str = Field(min_length=1, max_length=2048)
+    credential_ref: str = Field(min_length=1, max_length=200)
+
+
+class ToolReportRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    execution_id: uuid.UUID
+    tool: str = Field(min_length=1, max_length=200)
+
+
+class ToolPolicyUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    require_registered_tools: bool
+
+
+class RuleRollbackRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    single_admin_exception: bool = False
+
+
+class RuleDryRunRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    pack_yaml: str = Field(min_length=1, max_length=200_000)
+    limit: int = Field(default=100, ge=1, le=500)
+
+
+class ConnectorInvokeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    server: str = Field(min_length=1, max_length=120)
+    tool: str = Field(min_length=1, max_length=200)
+    arguments: dict[str, Any] = Field(default_factory=dict)
+    authorization: str = Field(min_length=1, max_length=4096)
 
 
 class ToolConsumeRequest(BaseModel):
