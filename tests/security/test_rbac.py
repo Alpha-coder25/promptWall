@@ -16,6 +16,7 @@ import pytest
 
 from custos.core.authn import hash_password
 from custos.core.rbac import (
+    ANALYST_ROLES,
     APPROVER_ROLES,
     ORG_ADMIN_ROLES,
     POLICY_ADMIN_ROLES,
@@ -40,6 +41,15 @@ MATRIX: list[tuple[str, str, tuple[str, ...], dict[str, Any] | None]] = [
     ("GET", "/admin/approvals", VIEW_ROLES, None),
     ("POST", "/admin/agents", POLICY_ADMIN_ROLES, AGENT_BODY),
     ("PUT", "/admin/agents/{id}/permissions", POLICY_ADMIN_ROLES, {"permissions": []}),
+    (
+        "POST",
+        "/admin/agents/{id}/quarantine",
+        APPROVER_ROLES,
+        {"reason": "matrix test"},
+    ),
+    ("POST", "/admin/agents/{id}/release", APPROVER_ROLES, {"reason": "matrix test"}),
+    ("GET", "/admin/alerts", VIEW_ROLES, None),
+    ("POST", "/admin/alerts/{id}/acknowledge", ANALYST_ROLES, None),
     ("POST", "/admin/approvals/{id}/decide", APPROVER_ROLES, {"decision": "approve"}),
     ("GET", "/admin/users", ORG_ADMIN_ROLES, None),
     ("PATCH", "/admin/users/{id}", ORG_ADMIN_ROLES, {"role": "viewer"}),

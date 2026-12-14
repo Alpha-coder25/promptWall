@@ -6,7 +6,9 @@ Only the caller's project is visible. The list, create and grant routes use the
 
 from __future__ import annotations
 
+import hashlib
 import uuid
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -14,17 +16,24 @@ from fastapi.responses import JSONResponse
 
 from custos.api.auth import UserContext, require_role
 from custos.api.helpers import error_response
-from custos.api.schemas import AgentCreate, AgentPermissionsUpdate
-from custos.core.rbac import POLICY_ADMIN_ROLES, VIEW_ROLES
+from custos.api.schemas import AgentCreate, AgentPermissionsUpdate, AgentStatusRequest
+from custos.core.alerts import raise_alert
+from custos.core.gate import canonical_json
+from custos.core.rbac import APPROVER_ROLES, POLICY_ADMIN_ROLES, VIEW_ROLES
 from custos.storage.repositories import (
     create_agent,
+    find_idempotency_key,
     get_agent,
     get_agent_by_name,
     list_agent_permissions,
     list_agents,
     recent_agent_decisions,
     replace_agent_permissions,
+    save_idempotency_key,
+    set_agent_status,
 )
+
+STATUS_IDEMPOTENCY_TTL = timedelta(hours=24)
 
 router = APIRouter(prefix="/admin/agents", tags=["agents"])
 
@@ -175,3 +184,133 @@ async def replace_permissions_endpoint(
                 "permissions": [_permission_out(item) for item in granted],
             }
         )
+
+
+async def _change_status(
+    *,
+    agent_id: uuid.UUID,
+    payload: AgentStatusRequest,
+    request: Request,
+    user: UserContext,
+    target: str,
+    action: str,
+) -> JSONResponse:
+    """Quarantine or release an agent, once per Idempotency-Key."""
+    idempotency_key = (request.headers.get("Idempotency-Key") or "").strip()
+    if not idempotency_key:
+        return error_response(
+            400,
+            "The Idempotency-Key header is required.",
+            "invalid_request",
+            "invalid_request_error",
+        )
+    if len(idempotency_key) > 200:
+        return error_response(
+            400,
+            "The Idempotency-Key header is too long.",
+            "invalid_request",
+            "invalid_request_error",
+        )
+
+    endpoint = f"/admin/agents/{agent_id}/{action}"
+    request_hash = hashlib.sha256(
+        canonical_json({"agent_id": str(agent_id), "reason": payload.reason}).encode("utf-8")
+    ).hexdigest()
+    db = request.app.state.db
+
+    async with db.session() as session:
+        record = await find_idempotency_key(
+            session, project_id=user.project_id, endpoint=endpoint, key=idempotency_key
+        )
+        if record is not None:
+            expires_at = record.expires_at
+            if expires_at.tzinfo is None:
+                expires_at = expires_at.replace(tzinfo=UTC)
+            if expires_at > datetime.now(UTC):
+                if record.request_hash != request_hash:
+                    return error_response(
+                        409,
+                        "This Idempotency-Key was used for a different request.",
+                        "conflict",
+                        "invalid_request_error",
+                    )
+                return JSONResponse(record.response_json, headers={"X-Custos-Replay": "true"})
+            await session.delete(record)
+            await session.commit()
+
+        agent = await get_agent(session, project_id=user.project_id, agent_id=agent_id)
+        if agent is None:
+            return error_response(404, "Agent not found.", "not_found", "invalid_request_error")
+        if agent.status == "disabled":
+            return error_response(
+                409, "A disabled agent cannot change status.", "conflict", "invalid_request_error"
+            )
+        if target == "quarantined" and agent.status == "quarantined":
+            return error_response(
+                409, "The agent is already quarantined.", "conflict", "invalid_request_error"
+            )
+        if target == "active" and agent.status != "quarantined":
+            return error_response(
+                409, "The agent is not quarantined.", "conflict", "invalid_request_error"
+            )
+
+        await set_agent_status(
+            session, project_id=user.project_id, agent_id=agent.id, status=target
+        )
+        alert_type = "agent_quarantined" if action == "quarantine" else "agent_released"
+        await raise_alert(
+            session,
+            project_id=user.project_id,
+            severity="high" if action == "quarantine" else "low",
+            alert_type=alert_type,
+            ref_type="agent",
+            ref_id=agent.id,
+            dedupe_key=f"{alert_type}:{agent.id}",
+        )
+        body = {"status": target}
+        await save_idempotency_key(
+            session,
+            project_id=user.project_id,
+            endpoint=endpoint,
+            key=idempotency_key,
+            request_hash=request_hash,
+            status_code=200,
+            response=body,
+            expires_at=datetime.now(UTC) + STATUS_IDEMPOTENCY_TTL,
+        )
+        await session.commit()
+        return JSONResponse(body)
+
+
+@router.post("/{agent_id}/quarantine")
+async def quarantine_agent_endpoint(
+    agent_id: uuid.UUID,
+    payload: AgentStatusRequest,
+    request: Request,
+    user: Annotated[UserContext, Depends(require_role(*APPROVER_ROLES))],
+) -> JSONResponse:
+    return await _change_status(
+        agent_id=agent_id,
+        payload=payload,
+        request=request,
+        user=user,
+        target="quarantined",
+        action="quarantine",
+    )
+
+
+@router.post("/{agent_id}/release")
+async def release_agent_endpoint(
+    agent_id: uuid.UUID,
+    payload: AgentStatusRequest,
+    request: Request,
+    user: Annotated[UserContext, Depends(require_role(*APPROVER_ROLES))],
+) -> JSONResponse:
+    return await _change_status(
+        agent_id=agent_id,
+        payload=payload,
+        request=request,
+        user=user,
+        target="active",
+        action="release",
+    )

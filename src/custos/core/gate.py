@@ -48,6 +48,7 @@ from custos.core.authority import (
     evaluate_authority,
 )
 from custos.core.authorizations import issue_authorization
+from custos.core.untrusted_context import UNTRUSTED_CONTENT_REASON, requires_approval
 from custos.storage.models import ToolAuthorization, ToolCall, ToolDefinition
 from custos.storage.repositories import (
     find_idempotency_key,
@@ -555,6 +556,13 @@ async def check_action(
         decision = _decision_for_rule(evaluation)
         reason = evaluation.reason if decision != DECISION_ALLOW else authority.reason
         matched_rule_ids = list(evaluation.matched_rule_ids)
+        if decision == DECISION_ALLOW and requires_approval(
+            call.context.untrusted_content,
+            call.tool,
+            ((item.tool_name, item.action) for item in permissions),
+        ):
+            decision = DECISION_NEEDS_APPROVAL
+            reason = UNTRUSTED_CONTENT_REASON
 
     try:
         tool_call_id, authorization, approval_request = await _record_tool_call(

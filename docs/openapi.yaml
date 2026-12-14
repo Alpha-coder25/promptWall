@@ -755,7 +755,7 @@ paths:
       summary: Quarantine an agent
       security:
         - sessionCookie: []
-      x-custos-status: proposed
+      x-custos-status: built
       x-custos-role: approver
       parameters:
         - $ref: '#/components/parameters/AgentId'
@@ -789,7 +789,7 @@ paths:
       summary: Release a quarantined agent
       security:
         - sessionCookie: []
-      x-custos-status: proposed
+      x-custos-status: built
       x-custos-role: approver
       parameters:
         - $ref: '#/components/parameters/AgentId'
@@ -1287,7 +1287,7 @@ paths:
       summary: List alerts
       security:
         - sessionCookie: []
-      x-custos-status: proposed
+      x-custos-status: built
       x-custos-role: viewer
       parameters:
         - name: severity
@@ -1321,7 +1321,7 @@ paths:
       summary: Acknowledge an alert
       security:
         - sessionCookie: []
-      x-custos-status: proposed
+      x-custos-status: built
       x-custos-role: analyst
       parameters:
         - $ref: '#/components/parameters/AlertId'

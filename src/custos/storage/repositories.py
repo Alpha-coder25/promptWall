@@ -20,6 +20,7 @@ from custos.storage.models import (
     AdminUser,
     Agent,
     AgentPermission,
+    Alert,
     ApiKey,
     Approval,
     IdempotencyKey,
@@ -603,4 +604,60 @@ async def recent_agent_decisions(
         .order_by(ToolCall.created_at.desc())
         .limit(limit)
     )
+    return list(result.scalars().all())
+
+
+async def set_agent_status(
+    session: AsyncSession, *, project_id: uuid.UUID, agent_id: uuid.UUID, status: str
+) -> Agent | None:
+    """Set the agent status inside the caller's transaction. Does not commit."""
+    agent = await get_agent(session, project_id=project_id, agent_id=agent_id)
+    if agent is None:
+        return None
+    agent.status = status
+    await session.flush()
+    return agent
+
+
+async def find_alert(
+    session: AsyncSession,
+    *,
+    project_id: uuid.UUID,
+    dedupe_key: str,
+    dedupe_bucket: str,
+) -> Alert | None:
+    result = await session.execute(
+        select(Alert).where(
+            Alert.project_id == project_id,
+            Alert.dedupe_key == dedupe_key,
+            Alert.dedupe_bucket == dedupe_bucket,
+        )
+    )
+    return result.scalar_one_or_none()
+
+
+async def get_alert(
+    session: AsyncSession, *, project_id: uuid.UUID, alert_id: uuid.UUID
+) -> Alert | None:
+    result = await session.execute(
+        select(Alert).where(Alert.id == alert_id, Alert.project_id == project_id)
+    )
+    return result.scalar_one_or_none()
+
+
+async def list_alerts(
+    session: AsyncSession,
+    *,
+    project_id: uuid.UUID,
+    severity: str | None = None,
+    status: str | None = None,
+    limit: int = 50,
+) -> list[Alert]:
+    statement = select(Alert).where(Alert.project_id == project_id)
+    if severity is not None:
+        statement = statement.where(Alert.severity == severity)
+    if status is not None:
+        statement = statement.where(Alert.status == status)
+    statement = statement.order_by(Alert.created_at.desc()).limit(limit)
+    result = await session.execute(statement)
     return list(result.scalars().all())

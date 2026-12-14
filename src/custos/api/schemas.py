@@ -142,6 +142,12 @@ class AgentPermissionsUpdate(BaseModel):
     permissions: list[PermissionIn] = Field(default_factory=list)
 
 
+class AgentStatusRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(min_length=1, max_length=500)
+
+
 class GateRequesterIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

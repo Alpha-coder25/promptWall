@@ -7,12 +7,12 @@ AI agents. It decides what each agent may do, whoever instructs it, using rules 
 writes itself. It watches agents while they work, blocks and halts violations, and reports
 them to security staff on a dashboard. It is not a plain threat-detection tool.
 
-Today the repository contains the first stage: an OpenAI-compatible prompt-injection proxy
-with a durable audit trail, an agent registry with permission grants, and a dashboard login
-stub, and the action gate with effective authority. The React console still runs on labelled
-fixture data. Signed authorizations and the rest of the platform are specified in `docs/`
-and not built yet.
-`docs/implementation-status.md` is the verified list.
+Today the repository contains an OpenAI-compatible prompt-injection proxy with a durable
+audit trail, an agent registry with permission grants, dashboard login with the role matrix,
+the action gate with effective authority, signed single-use authorizations, exception
+approvals, agent quarantine and release, and a basic alert list. The React console still
+runs on labelled fixture data. Rules, tool pinning, connectors and alert delivery are
+specified in `docs/` and not built yet. `docs/implementation-status.md` is the verified list.
 
 > **Operator-proof authority: no person or prompt that instructs an agent can widen what that agent is allowed to do. Every attempt is blocked, alerted and provable.**
 
@@ -43,7 +43,10 @@ change to the core.
 | Separation of duties | **Built** | `core/separation.py` |
 | Argon2id login and one-time bootstrap | **Built** | `core/authn.py`, `bootstrap.py` |
 | Role matrix on every admin route, CSRF, user roles | **Built** | `api/auth.py`, `api/routes_admin.py`, `tests/security/test_rbac.py` |
-| Quarantine, alerts and webhooks | **New** | planned |
+| Agent quarantine and release | **Built** | `api/routes_agents.py`, `core/alerts.py` |
+| Untrusted-content rule at the gate | **Built** | `core/untrusted_context.py`, `core/gate.py` |
+| Alert list and acknowledgement | **Built**, extend | `api/routes_alerts.py`, `core/alerts.py` |
+| Alert webhooks and email delivery | **New** | planned |
 | Business rules engine and domain packs | **New** | planned |
 | Tool-server registry, definition pinning and scanning | **New** | planned |
 | Login stub and role dependency | **Extend** | `core/authn.py`, `core/rbac.py` |
@@ -95,10 +98,10 @@ Run the checks:
 ruff check . && ruff format --check . && mypy && pytest
 ```
 
-What was actually verified on 13 December 2026: the test suite was run in the existing
-virtual environment and reported **201 passed in 55.44s** on SQLite. The other commands
-above exist in the repository but were not executed in this documentation pass. The Docker
-Compose stack was not started, so `docker compose up --build` is **not yet verified**.
+What was actually verified on 14 December 2026: the test suite was run in the existing
+virtual environment and reported **272 passed in 168.93s** on SQLite, and `ruff check`
+and `mypy src/custos` passed. The Docker Compose stack was not started, so
+`docker compose up --build` is **not yet verified**.
 
 The OpenAI-compatible proxy, `POST /v1/gate/check` and `POST /v1/tools/consume` are the
 request paths today.
@@ -127,9 +130,8 @@ frontend/      React console (fixture data)
 docs/          PRD, TRD, plans, threat model, status and limits
 ```
 
-Planned, marked (proposed): `core/authorizations.py`, `core/rules.py`,
-`core/toolintegrity/`, `core/netguard.py`, `core/alerts.py`, `connectors/`, `packs/`,
-`sdk/` and `demo/attack_report.py`.
+Planned, marked (proposed): `core/rules.py`, `core/toolintegrity/`,
+`core/netguard.py`, `connectors/`, `packs/`, `sdk/` and `demo/attack_report.py`.
 
 ## Honest limits
 

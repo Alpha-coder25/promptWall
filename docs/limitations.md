@@ -113,8 +113,12 @@ These apply once the new features exist. They must be repeated beside the matchi
   expired rows from `idempotency_keys`.
 - **`Idempotency-Key` is enforced on the gate only.** The agent create and permission
   routes accept the header and ignore it.
-- **The untrusted-content flag is recorded, not enforced.** The gate stores
-  `context.untrusted_content` in the rule payload and ignores it until Day 12.
+- **The untrusted-content flag is asserted by the calling application.** The gate now
+  enforces it: untrusted content plus a write or execute grant is held for approval. The
+  proxy does not set the flag automatically yet, so an application that sends `false`
+  bypasses this rule.
+- **Tool sensitivity is inferred from the grant action.** A `write` or `execute` grant is
+  sensitive; a `read` grant is not. There is no per-tool sensitivity label yet.
 - **Approvals expire after 30 minutes.** The lifetime is a local default, not a
   decision. Nothing notifies an Approver, and no job marks a stale row `expired` until
   someone tries to decide it.

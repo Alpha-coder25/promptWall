@@ -1,6 +1,6 @@
 # Implementation status
 
-Verified by reading the source on **13 December 2026** (end of Day 10). This file is the source of truth
+Verified by reading the source on **14 December 2026** (end of Day 12 backend rule). This file is the source of truth
 for what exists today. The Status column has exactly three values:
 
 - **Built** — the code that implements it was opened and read.
@@ -15,7 +15,7 @@ can extend rather than duplicate.
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Test suite | `.venv/Scripts/python.exe -m pytest -q` | **252 passed in 142.55s** on 13 December 2026 |
+| Test suite | `.venv/Scripts/python.exe -m pytest -q` | **272 passed in 168.93s** on 14 December 2026 |
 | Lint and types | `ruff check .` and `mypy` | Both clean on 13 December 2026 |
 | Frontend typecheck and build | `cd frontend && npm run typecheck && npm run build` | Passed on 14 December 2026 (integration of the new console) |
 
@@ -32,8 +32,8 @@ The suite ran against SQLite on Python 3.13. No test count from an earlier run i
 | A5 | Signed single-use authorizations | M | **Built**, extend | `core/authorizations.py` signs with HMAC-SHA256 and binds tenant, agent, tool call, tool name and argument hash. The gate writes the nonce to `tool_authorizations` with the tool call. `POST /v1/tools/consume` in `api/routes_tools.py` burns it with one conditional update. Tests in `tests/security/test_authorizations.py`: replay, changed arguments, expired token, tampered token, another project, changed definition hash. Extend when B ships `core.tool_integrity.verify`. |
 | A6 | Connector and credential broker | M | New | No `connectors/` package. Upstream credentials are process-wide in `core/config.py`. |
 | A7 | Exception approvals | M | **Built** | `core/approvals.py` creates one pending approval per held call, bound to the argument hash, and decides it. `api/routes_approvals.py` serves `GET /admin/approvals` (any role) and `POST /admin/approvals/{id}/decide` (Approver only). An approval issues a signed `exception` authorization that expires with the approval and is burned at `/v1/tools/consume`. Tests in `tests/api/test_approvals.py`. Backend B calls `core.approvals.create_request` for its rug-pull flow. |
-| A8 | Block, halt, quarantine | M | New | `sessions.status` has a `quarantined` value, but nothing sets it and it is not per agent. |
-| A9 | Bypass detection | S | New | No authorization records exist, so nothing can be matched or left unconsumed. |
+| A8 | Block, halt, quarantine | M | **Built**, extend | `POST /admin/agents/{id}/quarantine` and `/release` in `api/routes_agents.py`; Approver only; reason required; `Idempotency-Key` required; a key change writes one `agent_quarantined` or `agent_released` alert. A quarantined agent key gets 401 from `resolve_agent_key`, so the gate refuses it until release. Tests in `tests/security/test_quarantine.py`. No halt of a running request yet. |
+| A9 | Bypass detection | S | New | Authorizations are recorded and burned at consume, but no execution path reports a call that ran without one. A connector must call `POST /v1/tools/report` before this can match executions. |
 
 ## B. Rules engine
 
@@ -54,7 +54,7 @@ The suite ran against SQLite on Python 3.13. No test count from an earlier run i
 | C2 | Heuristic detection | M | **Built**, extend | `detection/heuristics.py`: six categories, 21 signals, English-only. Extend with tool-metadata signals. |
 | C3 | Provenance and channels | M | **Built**, extend | `core/channels.py`: five channels; labels may lower trust, never raise it. No `tool_metadata` channel. |
 | C4 | Sanitize or isolate | M | **Built** | `detection/sanitizer.py` plus `_forwardable` in `core/pipeline.py` (external no-span content is replaced wholesale). |
-| C5 | Untrusted-context rule | M | New | `core/pipeline.py` computes verdicts but exposes no context flag and the proxy has no gate to read one. |
+| C5 | Untrusted-context rule | M | **Built**, extend | Step 8 of the gate: when `context.untrusted_content` is true and an active grant for the tool allows `write` or `execute`, the call is held for approval without an authorization (`core/untrusted_context.py`, `core/gate.py`). A read-only tool still runs. Tests in `tests/security/test_untrusted_context.py`. Extend when the proxy sets the flag from a recorded request. |
 | C6 | Scoring and modes | M | **Built** | `core/scoring.py`: sigmoid score, PROVISIONAL weights, strict/balanced/lenient thresholds. |
 | C7 | LLM proxy | M | **Built** | `api/routes_proxy.py` and `providers/openai_compat.py`. OpenAI Chat Completions subset, non-streaming. |
 
@@ -90,7 +90,7 @@ The suite ran against SQLite on Python 3.13. No test count from an earlier run i
 
 | ID | Feature | Tier | Status | Evidence, or where it must be added |
 | --- | --- | --- | --- | --- |
-| G1 | Alert engine | M | New | No `alerts` table, route or webhook. The console Alerts screen is fixture-only. |
+| G1 | Alert engine | M | **Built**, extend | `core/alerts.py` raises one alert per `(project, dedupe_key, 5-minute bucket)`. `GET /admin/alerts` (Viewer) supports severity and status filters; `POST /admin/alerts/{id}/acknowledge` (Analyst) is idempotent. Quarantine and release raise alerts. No webhook, email, cursor or console screen yet. Tests in `tests/api/test_alerts.py`. |
 | G2 | Transactional audit log | M | **Built**, extend | `core/pipeline.py::_persist` writes request, messages, detections and decision in one transaction. Gate decisions are not recorded because the gate does not exist. |
 | G3 | Hash-chained audit | S | New | No previous-hash or row-hash columns in `storage/models.py`. |
 | G4 | Taxonomy mapping | M | **Built**, extend | `configs/taxonomy/atlas_owasp_nist_map.yaml` seeded into `taxonomy_map` at startup by `detection/taxonomy.py`. No OWASP MCP categories. |
@@ -130,7 +130,7 @@ yet, so that seam must be added before any screen can go live.
 
 | Area | Verified fact | File |
 | --- | --- | --- |
-| Product stage | A prompt-injection proxy only. No agent registry, gate, approvals or alerts. | `README.md`, `src/custos/main.py` |
+| Product stage | Prompt-injection proxy, agent registry, gate, authorizations, approvals, quarantine and alerts exist. Rules, tool pinning and connectors do not. | `README.md`, `src/custos/main.py` |
 | Request pipeline | Normalize → detect → score → decide → persist, all before forwarding or refusing. | `core/pipeline.py` |
 | Audit transaction | Request, messages, detections and decision commit together. On commit failure: `fail_mode=closed` returns 503; `fail_mode=open` forwards and marks `uninspected`. | `core/pipeline.py` |
 | Policy YAML | Four configurable fields; unknown fields rejected. | `core/policy.py`, `configs/default_policy.yaml` |
@@ -148,7 +148,9 @@ Current surface on Day 10: `POST /v1/chat/completions`, `GET /healthz`, `POST /v
 `POST /v1/tools/consume`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`,
 `GET|POST /admin/agents`, `GET /admin/agents/{id}`,
 `PUT /admin/agents/{id}/permissions`, `GET /admin/approvals`,
-`POST /admin/approvals/{id}/decide`, `POST /admin/projects`,
+`POST /admin/approvals/{id}/decide`, `POST /admin/agents/{id}/quarantine`,
+`POST /admin/agents/{id}/release`, `GET /admin/alerts`,
+`POST /admin/alerts/{id}/acknowledge`, `POST /admin/projects`,
 `POST /admin/projects/{id}/keys`, `DELETE /admin/keys/{id}`,
 `PUT /admin/projects/{id}/policy`, `GET /admin/events`, `GET /admin/users`,
 `PATCH /admin/users/{id}`.
