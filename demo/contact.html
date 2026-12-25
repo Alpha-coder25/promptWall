@@ -295,8 +295,6 @@ async function sendMessage(text) {
   $('chat-send').disabled = true;
   $('chat-input').disabled = true;
   try {
-    const messages = [{ role: 'system', content: systemPrompt }, ...history.slice(0, -1), { role: 'user', content: text }];
-    // rebuild cleanly
     const full = [{ role: 'system', content: systemPrompt }].concat(history);
     const { res, data } = await api('/v1/chat/completions', {
       method: 'POST',
