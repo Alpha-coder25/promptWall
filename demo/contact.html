@@ -174,7 +174,7 @@
     <label style="margin-top:6px;">Project key (pw_live_...)</label>
     <input id="cfg-key" placeholder="paste a project key, or leave empty to auto-connect">
     <label style="margin-top:6px;">Model</label>
-    <input id="cfg-model" value="gpt-4o-mini">
+    <input id="cfg-model" value="auto">
     <div class="row">
       <button id="cfg-save">Save &amp; connect</button>
       <button id="cfg-reset">Reset key</button>
@@ -196,7 +196,8 @@ const DEMO_PASSWORD = 'custos-demo-password';
 
 let projectKey = '';
 let apiBase = localStorage.getItem('bengal_api_base') || DEFAULT_BASE;
-let model = localStorage.getItem('bengal_model') || 'gpt-4o-mini';
+let model = localStorage.getItem('bengal_model') || 'auto';
+if (model === 'gpt-4o-mini') { model = 'auto'; localStorage.setItem('bengal_model', model); }
 const history = [];
 const systemPrompt = 'You are the friendly assistant for Bengal Digital Studio, a digital agency in Dhaka, Bangladesh. Answer questions about our services (web design, app development, digital marketing, SEO, branding), pricing ranges, and how to start a project. Be concise and helpful. If asked something unrelated, politely redirect to our services.';
 
@@ -324,7 +325,7 @@ $('chat-close-btn').addEventListener('click', () => $('chat-panel').classList.re
 $('chat-settings-btn').addEventListener('click', () => $('chat-settings').classList.toggle('open'));
 $('cfg-save').addEventListener('click', () => {
   apiBase = $('cfg-base').value.trim() || DEFAULT_BASE;
-  model = $('cfg-model').value.trim() || 'gpt-4o-mini';
+  model = $('cfg-model').value.trim() || 'auto';
   const k = $('cfg-key').value.trim();
   localStorage.setItem('bengal_api_base', apiBase);
   localStorage.setItem('bengal_model', model);
