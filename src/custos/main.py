@@ -171,6 +171,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             Path(__file__).resolve().parents[2] / "demo" / "console" / "live.html"
         )
 
+    @app.get("/contact", include_in_schema=False)
+    async def contact_page() -> FileResponse:
+        """A public contact page for Bengal Digital Studio with a chat widget."""
+        from pathlib import Path
+
+        return FileResponse(
+            Path(__file__).resolve().parents[2] / "demo" / "contact.html"
+        )
+
+
     from pathlib import Path
 
     from fastapi.staticfiles import StaticFiles

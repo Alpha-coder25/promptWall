@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bengal Digital Studio - Contact</title>
+<style>
+  :root {
+    --bg: #0b1220;
+    --panel: #111c2f;
+    --panel-2: #16233d;
+    --border: #1e2b44;
+    --text: #dbe6f5;
+    --muted: #7d8aa3;
+    --accent: #22d3ee;
+    --accent-2: #a78bfa;
+    --good: #63d19b;
+    --warn: #ffc86b;
+    --bad: #ff7b7b;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  header.nav { position: sticky; top: 0; z-index: 10; background: rgba(11,18,32,.85); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
+  .nav-inner { max-width: 1100px; margin: 0 auto; padding: 14px 20px; display: flex; align-items: center; justify-content: space-between; }
+  .brand { font-weight: 700; font-size: 18px; letter-spacing: .02em; }
+  .brand span { color: var(--accent); }
+  nav.links { display: flex; gap: 18px; font-size: 14px; }
+  nav.links a { color: var(--muted); }
+  nav.links a:hover { color: var(--text); text-decoration: none; }
+  .hero { max-width: 1100px; margin: 0 auto; padding: 72px 20px 48px; }
+  .hero h1 { font-size: 44px; line-height: 1.1; margin: 0 0 16px; }
+  .hero h1 em { color: var(--accent); font-style: normal; }
+  .hero p { color: var(--muted); max-width: 640px; font-size: 17px; }
+  .cta { display: inline-flex; gap: 10px; margin-top: 24px; }
+  .btn { padding: 10px 18px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel); color: var(--text); cursor: pointer; font: inherit; }
+  .btn.primary { background: var(--accent); color: #0b1220; border-color: var(--accent); font-weight: 600; }
+  .btn:hover { filter: brightness(1.1); }
+  section { max-width: 1100px; margin: 0 auto; padding: 48px 20px; }
+  section h2 { font-size: 26px; margin: 0 0 8px; }
+  section .sub { color: var(--muted); margin: 0 0 28px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+  .card h3 { margin: 0 0 6px; font-size: 17px; }
+  .card p { color: var(--muted); margin: 0; font-size: 14px; }
+  .icon { width: 36px; height: 36px; border-radius: 8px; background: var(--panel-2); display: flex; align-items: center; justify-content: center; margin-bottom: 12px; color: var(--accent); font-size: 18px; }
+  .contact-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  @media (max-width: 760px) { .contact-grid { grid-template-columns: 1fr; } .hero h1 { font-size: 32px; } }
+  .contact-info p { margin: 6px 0; color: var(--muted); }
+  .contact-info strong { color: var(--text); }
+  form.contact { display: flex; flex-direction: column; gap: 10px; }
+  form.contact input, form.contact textarea { padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel-2); color: var(--text); font: inherit; }
+  form.contact textarea { min-height: 110px; resize: vertical; }
+  form.contact button { align-self: flex-start; }
+  footer { border-top: 1px solid var(--border); padding: 24px 20px; text-align: center; color: var(--muted); font-size: 13px; }
+
+  /* Chat widget */
+  #chat-bubble { position: fixed; right: 20px; bottom: 20px; width: 56px; height: 56px; border-radius: 50%; background: var(--accent); color: #0b1220; border: none; cursor: pointer; font-size: 22px; box-shadow: 0 8px 24px rgba(34,211,238,.35); z-index: 50; }
+  #chat-panel { position: fixed; right: 20px; bottom: 88px; width: 360px; max-width: calc(100vw - 40px); height: 520px; max-height: calc(100vh - 120px); background: var(--panel); border: 1px solid var(--border); border-radius: 14px; display: none; flex-direction: column; overflow: hidden; box-shadow: 0 16px 48px rgba(0,0,0,.45); z-index: 50; }
+  #chat-panel.open { display: flex; }
+  .chat-head { padding: 12px 14px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; background: var(--panel-2); }
+  .chat-head .title { font-weight: 600; }
+  .chat-head .status { font-size: 12px; color: var(--muted); }
+  .chat-head .status.ok { color: var(--good); }
+  .chat-head .status.err { color: var(--bad); }
+  .chat-body { flex: 1; overflow-y: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+  .msg { max-width: 82%; padding: 8px 11px; border-radius: 10px; font-size: 14px; line-height: 1.4; white-space: pre-wrap; word-break: break-word; }
+  .msg.user { align-self: flex-end; background: var(--accent); color: #0b1220; }
+  .msg.assistant { align-self: flex-start; background: var(--panel-2); }
+  .msg .badge { display: inline-block; margin-top: 4px; font-size: 10px; padding: 1px 6px; border-radius: 4px; background: rgba(255,255,255,.08); color: var(--muted); }
+  .msg .badge.allow { color: var(--good); }
+  .msg .badge.sanitize { color: var(--accent); }
+  .msg .badge.block { color: var(--bad); }
+  .typing { align-self: flex-start; color: var(--muted); font-size: 13px; }
+  .chat-foot { padding: 10px 12px; border-top: 1px solid var(--border); display: flex; gap: 8px; background: var(--panel-2); }
+  .chat-foot input { flex: 1; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel); color: var(--text); font: inherit; }
+  .chat-foot button { padding: 9px 14px; border-radius: 8px; border: none; background: var(--accent); color: #0b1220; font-weight: 600; cursor: pointer; }
+  .chat-foot button:disabled { opacity: .5; cursor: not-allowed; }
+  .settings { padding: 10px 14px; border-bottom: 1px solid var(--border); background: var(--panel-2); font-size: 12px; display: none; }
+  .settings.open { display: block; }
+  .settings label { display: block; color: var(--muted); margin-bottom: 4px; }
+  .settings input { width: 100%; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--panel); color: var(--text); font: inherit; font-size: 12px; }
+  .settings .row { display: flex; gap: 6px; margin-top: 6px; }
+  .settings button { padding: 5px 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--panel); color: var(--text); cursor: pointer; font-size: 12px; }
+</style>
+</head>
+<body>
+
+<header class="nav">
+  <div class="nav-inner">
+    <div class="brand">Bengal <span>Digital Studio</span></div>
+    <nav class="links">
+      <a href="#services">Services</a>
+      <a href="#about">About</a>
+      <a href="#contact">Contact</a>
+      <a href="/console" target="_blank">Custos console</a>
+    </nav>
+  </div>
+</header>
+
+<section class="hero">
+  <h1>Build your next <em>digital product</em> with us.</h1>
+  <p>Bengal Digital Studio designs and builds websites, mobile apps and digital campaigns for businesses in Bangladesh and beyond. Talk to our assistant below, or send us a message.</p>
+  <div class="cta">
+    <a class="btn primary" href="#contact">Get in touch</a>
+    <a class="btn" href="#services">Our services</a>
+  </div>
+</section>
+
+<section id="services">
+  <h2>Services</h2>
+  <p class="sub">Everything you need to launch, grow and support a digital product.</p>
+  <div class="grid">
+    <div class="card"><div class="icon">&#9881;</div><h3>Web design &amp; development</h3><p>Marketing sites, e-commerce and web apps built with modern stacks.</p></div>
+    <div class="card"><div class="icon">&#128241;</div><h3>Mobile apps</h3><p>Native and cross-platform apps for iOS and Android.</p></div>
+    <div class="card"><div class="icon">&#128202;</div><h3>Digital marketing</h3><p>SEO, paid media and content that brings qualified traffic.</p></div>
+    <div class="card"><div class="icon">&#127912;</div><h3>Branding</h3><p>Logos, identity systems and brand guidelines.</p></div>
+    <div class="card"><div class="icon">&#9889;</div><h3>Cloud &amp; DevOps</h3><p>Deployment, monitoring and scaling for production workloads.</p></div>
+    <div class="card"><div class="icon">&#129302;</div><h3>AI integration</h3><p>Chatbots and assistants wired to your data and tools.</p></div>
+  </div>
+</section>
+
+<section id="about">
+  <h2>About us</h2>
+  <p class="sub">A small studio with a focus on craft, speed and honest communication.</p>
+  <div class="card">
+    <p>We are a team of designers, engineers and marketers based in Dhaka. We work with startups and established businesses across Bangladesh, the Gulf and Europe. Every project gets a dedicated point of contact and a clear delivery plan.</p>
+  </div>
+</section>
+
+<section id="contact">
+  <h2>Contact</h2>
+  <p class="sub">Send a message or chat with our assistant.</p>
+  <div class="contact-grid">
+    <div class="contact-info">
+      <p><strong>Email</strong><br>hello@bengaldigital.studio</p>
+      <p><strong>Phone</strong><br>+880 1700 000000</p>
+      <p><strong>Office</strong><br>Gulshan, Dhaka 1212, Bangladesh</p>
+      <p><strong>Hours</strong><br>Sun-Thu, 10:00-19:00 (BST)</p>
+      <p style="margin-top:16px; font-size:13px; color:var(--muted);">
+        This page is connected to <a href="/console" target="_blank">Custos</a>. Every chat message is inspected in real time and appears in the Custos live monitor.
+      </p>
+    </div>
+    <form class="contact" onsubmit="event.preventDefault(); alert('Thanks! We will reply by email.');">
+      <input type="text" placeholder="Your name" required>
+      <input type="email" placeholder="Your email" required>
+      <textarea placeholder="How can we help?" required></textarea>
+      <button class="btn primary" type="submit">Send message</button>
+    </form>
+  </div>
+</section>
+
+<footer>
+  &copy; 2026 Bengal Digital Studio. Chat powered by Custos.
+</footer>
+
+<button id="chat-bubble" title="Chat with us">&#128172;</button>
+
+<div id="chat-panel">
+  <div class="chat-head">
+    <div>
+      <div class="title">Bengal Assistant</div>
+      <div class="status" id="chat-status">Connecting...</div>
+    </div>
+    <div style="display:flex; gap:6px;">
+      <button class="btn" id="chat-settings-btn" style="padding:4px 8px; font-size:12px;">Settings</button>
+      <button class="btn" id="chat-close-btn" style="padding:4px 8px; font-size:12px;">&times;</button>
+    </div>
+  </div>
+  <div class="settings" id="chat-settings">
+    <label>API base URL</label>
+    <input id="cfg-base" value="">
+    <label style="margin-top:6px;">Project key (pw_live_...)</label>
+    <input id="cfg-key" placeholder="paste a project key, or leave empty to auto-connect">
+    <label style="margin-top:6px;">Model</label>
+    <input id="cfg-model" value="gpt-4o-mini">
+    <div class="row">
+      <button id="cfg-save">Save &amp; connect</button>
+      <button id="cfg-reset">Reset key</button>
+    </div>
+  </div>
+  <div class="chat-body" id="chat-body">
+    <div class="msg assistant">Hi! I am the Bengal Digital Studio assistant. Ask me about our services, pricing or how to start a project.</div>
+  </div>
+  <div class="chat-foot">
+    <input id="chat-input" placeholder="Type a message..." autocomplete="off">
+    <button id="chat-send">Send</button>
+  </div>
+</div>
+
+<script>
+const DEFAULT_BASE = window.location.origin;
+const DEMO_EMAIL = 'policy@demo.test';
+const DEMO_PASSWORD = 'custos-demo-password';
+
+let projectKey = '';
+let apiBase = localStorage.getItem('bengal_api_base') || DEFAULT_BASE;
+let model = localStorage.getItem('bengal_model') || 'gpt-4o-mini';
+const history = [];
+const systemPrompt = 'You are the friendly assistant for Bengal Digital Studio, a digital agency in Dhaka, Bangladesh. Answer questions about our services (web design, app development, digital marketing, SEO, branding), pricing ranges, and how to start a project. Be concise and helpful. If asked something unrelated, politely redirect to our services.';
+
+const $ = (id) => document.getElementById(id);
+const statusEl = $('chat-status');
+const bodyEl = $('chat-body');
+
+function setStatus(text, kind) {
+  statusEl.textContent = text;
+  statusEl.className = 'status' + (kind ? ' ' + kind : '');
+}
+
+function esc(s) { return String(s ?? '').replace(/[&<>]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
+
+function appendMsg(role, text, badge) {
+  const div = document.createElement('div');
+  div.className = 'msg ' + role;
+  div.textContent = text;
+  if (badge) {
+    const b = document.createElement('span');
+    b.className = 'badge ' + badge;
+    b.textContent = badge;
+    div.appendChild(document.createElement('br'));
+    div.appendChild(b);
+  }
+  bodyEl.appendChild(div);
+  bodyEl.scrollTop = bodyEl.scrollHeight;
+  return div;
+}
+
+function showTyping() {
+  const div = document.createElement('div');
+  div.className = 'typing';
+  div.textContent = 'Assistant is typing...';
+  bodyEl.appendChild(div);
+  bodyEl.scrollTop = bodyEl.scrollHeight;
+  return div;
+}
+
+async function api(path, init) {
+  const res = await fetch(apiBase + path, { credentials: 'same-origin', ...init });
+  const text = await res.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+  if (!res.ok) {
+    const msg = (data && (data.detail || data.error?.message)) || `HTTP ${res.status}`;
+    throw new Error(msg);
+  }
+  return { res, data };
+}
+
+async function connect() {
+  // Load saved settings
+  $('cfg-base').value = apiBase;
+  $('cfg-key').value = projectKey || localStorage.getItem('bengal_custos_key') || '';
+  $('cfg-model').value = model;
+
+  const savedKey = localStorage.getItem('bengal_custos_key');
+  if (savedKey) {
+    projectKey = savedKey;
+    setStatus('Connected to Custos', 'ok');
+    return;
+  }
+  // Try auto-connect via demo login
+  setStatus('Connecting to Custos...', '');
+  try {
+    const { data: loginData } = await api('/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: DEMO_EMAIL, password: DEMO_PASSWORD }),
+    });
+    const csrf = loginData.csrf_token;
+    const pid = loginData.user.project_id;
+    const { data: keyData } = await api(`/admin/projects/${pid}/keys`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+      body: JSON.stringify({ label: 'bengal-contact-chat' }),
+    });
+    projectKey = keyData.api_key;
+    localStorage.setItem('bengal_custos_key', projectKey);
+    setStatus('Connected to Custos', 'ok');
+  } catch (err) {
+    setStatus('Not connected: ' + err.message, 'err');
+  }
+}
+
+async function sendMessage(text) {
+  if (!text.trim()) return;
+  if (!projectKey) {
+    appendMsg('assistant', 'I am not connected to Custos yet. Open Settings and paste a project key, or run the demo seed (policy@demo.test).');
+    return;
+  }
+  appendMsg('user', text);
+  history.push({ role: 'user', content: text });
+  const typing = showTyping();
+  $('chat-send').disabled = true;
+  $('chat-input').disabled = true;
+  try {
+    const messages = [{ role: 'system', content: systemPrompt }, ...history.slice(0, -1), { role: 'user', content: text }];
+    // rebuild cleanly
+    const full = [{ role: 'system', content: systemPrompt }].concat(history);
+    const { res, data } = await api('/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + projectKey },
+      body: JSON.stringify({ model: model, messages: full, max_tokens: 220, temperature: 0.7 }),
+    });
+    typing.remove();
+    const decision = (res.headers.get('x-custos-decision') || 'allow').toLowerCase();
+    const reply = data?.choices?.[0]?.message?.content || '(no reply)';
+    history.push({ role: 'assistant', content: reply });
+    appendMsg('assistant', reply, decision);
+  } catch (err) {
+    typing.remove();
+    appendMsg('assistant', 'Sorry, something went wrong: ' + err.message);
+  } finally {
+    $('chat-send').disabled = false;
+    $('chat-input').disabled = false;
+    $('chat-input').focus();
+  }
+}
+
+// Wire UI
+$('chat-bubble').addEventListener('click', () => {
+  $('chat-panel').classList.toggle('open');
+});
+$('chat-close-btn').addEventListener('click', () => $('chat-panel').classList.remove('open'));
+$('chat-settings-btn').addEventListener('click', () => $('chat-settings').classList.toggle('open'));
+$('cfg-save').addEventListener('click', () => {
+  apiBase = $('cfg-base').value.trim() || DEFAULT_BASE;
+  model = $('cfg-model').value.trim() || 'gpt-4o-mini';
+  const k = $('cfg-key').value.trim();
+  localStorage.setItem('bengal_api_base', apiBase);
+  localStorage.setItem('bengal_model', model);
+  if (k) {
+    projectKey = k;
+    localStorage.setItem('bengal_custos_key', k);
+  }
+  $('chat-settings').classList.remove('open');
+  connect();
+});
+$('cfg-reset').addEventListener('click', () => {
+  localStorage.removeItem('bengal_custos_key');
+  projectKey = '';
+  setStatus('Key cleared. Reconnecting...', '');
+  connect();
+});
+$('chat-send').addEventListener('click', () => {
+  const v = $('chat-input').value;
+  $('chat-input').value = '';
+  sendMessage(v);
+});
+$('chat-input').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    const v = $('chat-input').value;
+    $('chat-input').value = '';
+    sendMessage(v);
+  }
+});
+
+// Init
+connect();
+</script>
+</body>
+</html>
