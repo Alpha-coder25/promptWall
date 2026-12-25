@@ -529,6 +529,165 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /admin/dashboard:
+    get:
+      tags: [events]
+      operationId: getDashboard
+      summary: Live overview aggregate
+      description: Real counts, chart series, agent activity and recent events
+        for the caller's project. Returns has_activity false and zero counts
+        when the project has no activity.
+      security:
+        - sessionCookie: []
+      x-custos-status: built
+      x-custos-role: viewer
+      responses:
+        '200':
+          description: Dashboard aggregate
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /admin/detections:
+    get:
+      tags: [events]
+      operationId: getDetections
+      summary: Live detection data for the threat detection page
+      description: Real detection counts, category breakdown, history, observed
+        signals and the normalization trace of the latest request for the
+        caller's project.
+      security:
+        - sessionCookie: []
+      x-custos-status: built
+      x-custos-role: viewer
+      responses:
+        '200':
+          description: Detection data
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /admin/analytics:
+    get:
+      tags: [events]
+      operationId: getAnalytics
+      summary: Live analytics series for the risk analytics page
+      description: Real 14-day series, risk buckets, agent risk, enforcement
+        counts and latency buckets for the caller's project.
+      security:
+        - sessionCookie: []
+      x-custos-status: built
+      x-custos-role: viewer
+      responses:
+        '200':
+          description: Analytics data
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /admin/context-analysis:
+    get:
+      tags: [events]
+      operationId: getContextAnalysis
+      summary: Live context breakdown for one request
+      description: Real message segments, trust levels, flags, hashes and
+        risk factors for the latest or selected request of the caller's project.
+      security:
+        - sessionCookie: []
+      x-custos-status: built
+      x-custos-role: viewer
+      parameters:
+        - name: request_id
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Context analysis
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /admin/policy-enforcement:
+    get:
+      tags: [events]
+      operationId: getPolicyEnforcement
+      summary: Live rule packs and tool decisions
+      description: Active rule pack, version history, decision counts and recent
+        tool-call decisions for the caller's project.
+      security:
+        - sessionCookie: []
+      x-custos-status: built
+      x-custos-role: viewer
+      responses:
+        '200':
+          description: Policy enforcement data
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /admin/applications:
+    get:
+      tags: [events]
+      operationId: getApplications
+      summary: Live agents with grants and activity
+      description: Registered agents with permissions, recent tool-call
+        decisions and 14-day activity for the caller's project.
+      security:
+        - sessionCookie: []
+      x-custos-status: built
+      x-custos-role: viewer
+      responses:
+        '200':
+          description: Applications
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /admin/investigations:
+    get:
+      tags: [events]
+      operationId: getInvestigations
+      summary: Live investigation view for one request
+      description: Builds an incident summary and evidence timeline from the
+        latest or selected request of the caller's project.
+      security:
+        - sessionCookie: []
+      x-custos-status: built
+      x-custos-role: viewer
+      parameters:
+        - name: request_id
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Investigation
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
   /admin/events:
     get:
       tags: [events]
@@ -1755,6 +1914,57 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+
+  /live:
+    get:
+      tags: [console]
+      operationId: liveConsole
+      summary: Read-only live demo console page
+      x-custos-status: built
+      x-custos-role: viewer
+      responses:
+        '200':
+          description: HTML page
+          content:
+            text/html:
+              schema:
+                type: string
+
+  /console:
+    get:
+      tags: [console]
+      operationId: consoleIndex
+      summary: Built React console entry page
+      x-custos-status: built
+      x-custos-role: viewer
+      responses:
+        '200':
+          description: HTML page
+          content:
+            text/html:
+              schema:
+                type: string
+
+  /console/{path}:
+    get:
+      tags: [console]
+      operationId: consoleAsset
+      summary: React console static file or SPA fallback
+      x-custos-status: built
+      x-custos-role: viewer
+      parameters:
+        - name: path
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Requested file or HTML page
+          content:
+            text/html:
+              schema:
+                type: string
 
 components:
   securitySchemes:

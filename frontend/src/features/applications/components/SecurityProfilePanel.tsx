@@ -1,31 +1,34 @@
-import { ShieldCheck, CheckCircle2 } from 'lucide-react';
+import { ShieldCheck } from 'lucide-react';
 import Card from '@/components/ui/Card';
-import type { SecurityProfile } from '@/types/applications';
-import { riskTierTheme } from '../lib/theme';
+import type { Application } from '@/types/applications';
 
-export default function SecurityProfilePanel({ profile }: { profile: SecurityProfile }) {
+export default function SecurityProfilePanel({ app }: { app: Application }) {
   return (
-    <Card
-      title="Security Profile"
-      subtitle={profile.name}
-      action={
-        <span className={`rounded border px-2 py-0.5 text-[10px] uppercase ${riskTierTheme[profile.riskTier]}`}>
-          {profile.riskTier}
-        </span>
-      }
-    >
-      <p className="mb-3 text-xs text-slate-400">{profile.description}</p>
-      <p className="mb-1.5 flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-slate-500">
-        <ShieldCheck size={11} /> Active controls
-      </p>
-      <ul className="space-y-1">
-        {profile.controls.map((c) => (
-          <li key={c} className="flex items-center gap-1.5 text-[11px] text-slate-300">
-            <CheckCircle2 size={11} className="text-emerald-400" />
-            <span className="font-mono">{c}</span>
-          </li>
-        ))}
-      </ul>
+    <Card title="Granted Permissions" subtitle={`${app.permissions.length} active grants`}>
+      {app.permissions.length === 0 ? (
+        <p className="text-xs text-[hsl(var(--muted))]">
+          No permissions granted. The gate denies all tool calls by default.
+        </p>
+      ) : (
+        <ul className="space-y-1.5">
+          {app.permissions.map((p) => (
+            <li key={`${p.tool}-${p.action}`} className="rounded-md border border-[hsl(var(--border))] p-2 text-[11px]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 font-mono text-slate-200">
+                  <ShieldCheck size={11} className="text-emerald-400" />
+                  {p.tool}
+                </span>
+                <span className="rounded bg-white/5 px-1.5 py-0.5 text-[10px] uppercase text-slate-400">
+                  {p.action}
+                </span>
+              </div>
+              <p className="mt-1 text-[10px] text-slate-500">
+                data scope: {p.data_scope.length > 0 ? p.data_scope.join(', ') : 'all stated in grant'}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
     </Card>
   );
 }

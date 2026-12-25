@@ -18,7 +18,9 @@ from custos.api.routes_agents import router as agents_router
 from custos.api.routes_alerts import router as alerts_router
 from custos.api.routes_approvals import router as approvals_router
 from custos.api.routes_auth import router as auth_router
+from custos.api.routes_dashboard import router as dashboard_router
 from custos.api.routes_gate import router as gate_router
+from custos.api.routes_insights import router as insights_router
 from custos.api.routes_proxy import router as proxy_router
 from custos.api.routes_rules import router as rules_router
 from custos.api.routes_tool_servers import router as tool_servers_router
@@ -154,6 +156,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(gate_router)
     app.include_router(tools_router)
     app.include_router(admin_router)
+    app.include_router(dashboard_router)
+    app.include_router(insights_router)
     app.include_router(alerts_router)
     app.include_router(rules_router)
     app.include_router(tool_servers_router)
@@ -167,8 +171,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             Path(__file__).resolve().parents[2] / "demo" / "console" / "live.html"
         )
 
-    from fastapi.staticfiles import StaticFiles
     from pathlib import Path
+
+    from fastapi.staticfiles import StaticFiles
 
     dist = Path(__file__).resolve().parents[2] / "frontend" / "dist"
     if dist.is_dir():
@@ -180,8 +185,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         """Serve the built React console, with an SPA fallback."""
         candidate = dist / path
         if path and candidate.is_file():
-            return FileResponse(candidate)
-        return FileResponse(dist / "index.html")
+            cache_headers = {"Cache-Control": "public, max-age=31536000, immutable"}
+            return FileResponse(candidate, headers=cache_headers)
+        return FileResponse(
+            dist / "index.html",
+            headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
+        )
 
     @app.get("/healthz")
     async def healthz(request: Request) -> JSONResponse:

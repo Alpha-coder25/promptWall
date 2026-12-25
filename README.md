@@ -12,9 +12,9 @@ audit trail, an agent registry with permission grants, dashboard login with the 
 the action gate with effective authority, signed single-use authorizations, exception
 approvals, agent quarantine and release, a business rule engine with two packs, a
 tool-server registry with an SSRF guard, definition pinning and a metadata scan, a basic
-alert list, and a simulated connector that consumes authorizations. The React console
-still runs on labelled fixture data. Alert delivery and a real MCP transport are not
-built. `docs/implementation-status.md` is the verified list.
+alert list, and a simulated connector that consumes authorizations. The React console now runs on live API data from the Custos backend (served from
+`frontend/dist`). Alert delivery and a real MCP transport are not built.
+`docs/implementation-status.md` is the verified list.
 
 > **Operator-proof authority: no person or prompt that instructs an agent can widen what that agent is allowed to do. Every attempt is blocked, alerted and provable.**
 
@@ -37,7 +37,7 @@ change to the core.
 | Transactional audit log for proxy requests | **Built** | `core/pipeline.py` |
 | Project keys, revocation and tenant isolation | **Built** | `api/auth.py`, `tests/security/` |
 | Taxonomy mapping to ATLAS, OWASP and NIST | **Built** | `configs/taxonomy/` |
-| React security console on fixture data (12 screens) | **Extend** | `frontend/` |
+| React security console on live API data (12 screens) | **Built** | `frontend/` |
 | Agent registry and permission grants | **Built** | `src/custos/api/routes_agents.py` |
 | Action gate, effective authority and idempotent decisions | **Built** | `core/gate.py`, `core/authority.py` |
 | Signed single-use authorizations | **Built** | `core/authorizations.py`, `api/routes_tools.py` |
@@ -132,7 +132,7 @@ configs/       default policy and taxonomy map
 packs/         call-centre and tyre-factory rule packs
 tests/         unit, integration, evasion, compatibility, security
 demo/          week1_smoke.py, attack_report.py, rehearse.py
-frontend/      React console (fixture data)
+frontend/      React console (live API data)
 docs/          PRD, TRD, plans, threat model, status and limits
 ```
 
@@ -155,8 +155,8 @@ transport, a secret vault, alert webhooks and `sdk/`.
 - Requester identity is asserted by the calling application.
 - Bypass will be detected, not prevented.
 - No output inspection, no classifier, no streaming.
-- The console is fixture-only, has no API client or login screen, and must not be presented
-  as live evidence. The app labels its demo data.
+- The console reads live API data from the Custos backend and has a login screen. Alert
+delivery and a real MCP transport are still not built.
 
 See `docs/limitations.md` for the complete list, including current code gaps such as the
 shared admin token and the unused `sessions` table.

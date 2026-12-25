@@ -100,11 +100,9 @@ The suite ran against SQLite on Python 3.13. No test count from an earlier run i
 
 ## H. Dashboard (React console)
 
-Every screen runs on labelled fixture data. Fixtures live in `frontend/src/services/mock/`.
-No function calls the network and the top bar says "Demo data — not connected to the API".
-The console was replaced on 14 December 2026; `frontend/README.md` lists the integration
-fixes. The pre-integration console had a `lib/api.ts` seam; the new one has no API client
-yet, so that seam must be added before any screen can go live.
+Every screen now calls the Custos API through `frontend/src/lib/api.ts` and `useFetch`.
+Mock data files were removed. The top bar says "Console: live API data".
+`frontend/README.md` describes the build and run steps.
 
 | ID | Screen | Tier | Status | Evidence |
 | --- | --- | --- | --- | --- |

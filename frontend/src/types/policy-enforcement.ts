@@ -1,66 +1,41 @@
-export type PolicyStatus = 'draft' | 'published' | 'archived';
-export type PolicyAction = 'Allow' | 'Block' | 'Redact' | 'Escalate' | 'Review';
-
-export type ConditionField =
-  | 'threat_category'
-  | 'risk_score'
-  | 'application'
-  | 'agent'
-  | 'trust_level'
-  | 'source'
-  | 'tool_name';
-
-export type ConditionOperator = 'equals' | 'not_equals' | 'gt' | 'lt' | 'gte' | 'lte' | 'contains' | 'in';
-
-export interface Condition {
+export interface PolicyRule {
   id: string;
-  field: ConditionField;
-  operator: ConditionOperator;
-  value: string | number | string[];
+  description: string | null;
+  action: string | null;
+  severity: string | null;
+  approver_role: string | null;
+  when: Record<string, unknown> | null;
+  message: string | null;
 }
 
-export interface PolicyAction_ {
-  type: PolicyAction;
-  params?: Record<string, string>;
-}
-
-export interface Policy {
+export interface RulePack {
   id: string;
-  name: string;
-  description: string;
-  status: PolicyStatus;
-  priority: number;            // lower = higher precedence
-  enabled: boolean;
-  conditions: Condition[];
-  logic: 'AND' | 'OR';
-  action: PolicyAction_;
+  pack: string;
   version: number;
-  updatedAt: string;
-  updatedBy: string;
+  active: boolean;
+  created_by: string;
+  created_at: string | null;
+  description?: string | null;
+  rules?: PolicyRule[];
+  rule_count?: number;
 }
 
-export interface PolicyVersion {
-  version: number;
-  updatedAt: string;
-  updatedBy: string;
-  status: PolicyStatus;
-  changes: string;
-}
-
-export interface SimulationSample {
+export interface ToolDecision {
   id: string;
-  requestId: string;
-  threatCategory: string;
-  riskScore: number;
-  application: string;
-  trustLevel: string;
-}
-
-export interface SimulationResult {
-  sampleId: string;
-  requestId: string;
-  matched: boolean;
-  matchedPolicyId?: string;
-  decision: PolicyAction;
+  agent: string;
+  tool_name: string;
+  arguments: Record<string, unknown>;
+  decision: 'allow' | 'deny' | 'needs_approval' | 'error';
   reason: string;
+  matched_rule_ids: string[];
+  created_at: string;
+}
+
+export interface PolicyEnforcementData {
+  generated_at: string;
+  has_activity: boolean;
+  active_rule_pack: RulePack | null;
+  packs: RulePack[];
+  decision_counts: { decision: string; count: number }[];
+  recent_decisions: ToolDecision[];
 }

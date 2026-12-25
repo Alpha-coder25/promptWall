@@ -5,6 +5,17 @@ call either goes through the gate or is reported as a bypass.
 
 ## Start
 
+One command starts and resets all four services:
+
+```bash
+python demo/local_up.py --reset
+```
+
+It wipes the demo database, seeds the users and agents, then starts the CRM, mail,
+hook and API. It prints the URLs and logins. Press Ctrl+C to stop all services.
+
+Or start each service by hand:
+
 ```bash
 # 1. Database (SQLite file)
 python -m alembic upgrade head
@@ -52,4 +63,26 @@ the start steps.
 Set `UPSTREAM_BASE_URL` and `UPSTREAM_API_KEY` in `.env` to a real OpenAI-compatible
 endpoint. The workflow then also runs the proxy step and checks that the injected
 ticket text is blocked or sanitized. Without the key, that step is skipped.
-EOF
+
+To have the three agents do their work with a real model through the Custos proxy:
+
+```bash
+# .env
+UPSTREAM_BASE_URL=https://api.free.ai/v1
+UPSTREAM_API_KEY=sk-free-...
+DEMO_LLM_MODEL=auto
+DEMO_TOKEN_BUDGET=25000
+
+python demo/llm_agents.py
+```
+
+Get the free.ai key at https://free.ai/account/?tab=api. The key starts with
+`sk-free-`. The script stops at once if the key is missing or has the wrong format.
+
+`demo/llm_agents.py` makes three short model calls with `max_tokens` caps (intake
+reads the poisoned ticket, refund-bot picks the tool arguments, mail-bot drafts the
+reply). The script prints the tokens used for each call and stops before the budget.
+One run uses about 1000 to 1500 tokens and 3 requests. The free.ai key allows 30,000
+tokens a day, 60 requests a minute and 1000 requests a month, so this fits easily.
+The blocked ticket call uses 0 upstream tokens. The key stays in `.env`; do not
+share it.

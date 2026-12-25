@@ -5,9 +5,9 @@ export default function Topbar() {
         <p className="text-sm font-medium text-[hsl(var(--text))]">Security Operations</p>
         <p className="text-xs text-[hsl(var(--muted))]">Workspace overview</p>
       </div>
-      <div className="flex items-center gap-2 text-xs text-amber-300" title="Every screen uses fixture data. Nothing calls the Custos API yet.">
-        <span aria-hidden="true" className="size-2 rounded-full bg-amber-400" />
-        Demo data — not connected to the API
+      <div className="flex items-center gap-2 text-xs text-emerald-300" title="All page data comes from the live Custos API.">
+        <span aria-hidden="true" className="size-2 rounded-full bg-emerald-400" />
+        Console: live API data
       </div>
     </header>
   );

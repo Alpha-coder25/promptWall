@@ -3,9 +3,9 @@
 The security-operations frontend for Custos. It is a separate Vite + React +
 TypeScript application and does not import the Python gateway.
 
-**Fixture mode.** Every screen reads static demo data from `src/services/mock/`. No screen
-calls the Custos API yet. The top bar says so. Do not treat a fixture number as a measured
-security result.
+**Live mode.** Every screen reads real data from the Custos API through `src/lib/api.ts`
+and `src/lib/useFetch.ts`. The top bar says "Console: live API data". Mock data files
+were removed.
 
 ## Run
 

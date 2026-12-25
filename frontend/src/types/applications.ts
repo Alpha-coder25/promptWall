@@ -1,50 +1,57 @@
-export type Environment = 'production' | 'staging' | 'development';
 export type HealthStatus = 'healthy' | 'degraded' | 'down';
 
-export interface Agent {
-  id: string;
-  name: string;
-  role: string;
-  identityIssuer: string;        // e.g. "spiffe://custos.local/agents/..."
-  identityHash: string;          // fingerprint
-  createdAt: string;
+export interface Permission {
+  tool: string;
+  action: string;
+  data_scope: string[];
+  rate_limit: Record<string, unknown> | null;
+  value_limit: Record<string, unknown> | null;
 }
 
-export interface SecurityProfile {
+export interface RecentDecision {
   id: string;
-  name: string;
-  description: string;
-  riskTier: 'critical' | 'high' | 'medium' | 'low';
-  controls: string[];            // e.g. "prompt-injection-shield", "pii-redaction"
+  tool_name: string;
+  decision: 'allow' | 'deny' | 'needs_approval' | 'error';
+  reason: string;
+  matched_rule_ids: string[];
+  created_at: string;
 }
 
-export interface AssignedPolicy {
-  id: string;
-  name: string;
-  version: string;
-  status: 'published' | 'draft';
-}
-
-export interface RequestActivityPoint {
-  date: string;                  // YYYY-MM-DD
-  requests: number;
-  blocked: number;
+export interface ActivityPoint {
+  date: string;
+  calls: number;
+  denied: number;
 }
 
 export interface Application {
   id: string;
   name: string;
-  description: string;
-  environment: Environment;
-  apiEndpoint: string;
+  owner: string;
+  environment: string;
+  status: string;
   health: HealthStatus;
-  uptimePct: number;
-  latencyMs: number;
-  errorRatePct: number;
-  securityProfile: SecurityProfile;
-  agents: Agent[];
-  assignedPolicies: AssignedPolicy[];
-  activity: RequestActivityPoint[];
-  createdAt: string;
-  lastSeenAt: string;
+  created_at: string;
+  last_activity: string | null;
+  permissions: Permission[];
+  recent_decisions: RecentDecision[];
+  total_calls: number;
+  denied: number;
+  activity: ActivityPoint[];
+}
+
+export interface ActiveRulePack {
+  pack: string;
+  version: number;
+  rules: {
+    id: string;
+    description: string | null;
+    action: string | null;
+  }[];
+}
+
+export interface ApplicationsData {
+  generated_at: string;
+  has_activity: boolean;
+  active_rule_pack: ActiveRulePack | null;
+  applications: Application[];
 }

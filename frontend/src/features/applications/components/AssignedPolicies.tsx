@@ -1,29 +1,38 @@
 import { Scale } from 'lucide-react';
 import Card from '@/components/ui/Card';
-import type { AssignedPolicy } from '@/types/applications';
+import type { ActiveRulePack } from '@/types/applications';
 
-export default function AssignedPolicies({ policies }: { policies: AssignedPolicy[] }) {
+export default function AssignedPolicies({ rulePack }: { rulePack: ActiveRulePack | null }) {
   return (
-    <Card title="Assigned Policies" subtitle={`${policies.length} active`}>
-      <ul className="space-y-1.5">
-        {policies.map((p) => (
-          <li key={p.id} className="flex items-center justify-between gap-2 rounded-md border border-[hsl(var(--border))] p-2 text-[11px]">
-            <div className="flex min-w-0 items-center gap-2">
-              <Scale size={12} className="shrink-0 text-purple-400" />
-              <div className="min-w-0">
-                <p className="truncate text-slate-200">{p.name}</p>
-                <p className="font-mono text-[10px] text-slate-500">{p.id}</p>
+    <Card
+      title="Project Rule Pack"
+      subtitle={rulePack ? `${rulePack.pack} · v${rulePack.version}` : 'No active rule pack'}
+    >
+      {!rulePack ? (
+        <p className="text-xs text-[hsl(var(--muted))]">No active rule pack is set for this project.</p>
+      ) : (
+        <ul className="space-y-1.5">
+          {rulePack.rules.map((rule) => (
+            <li key={rule.id} className="rounded-md border border-[hsl(var(--border))] p-2 text-[11px]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <Scale size={11} className="shrink-0 text-purple-400" />
+                  <span className="truncate font-mono text-slate-200">{rule.id}</span>
+                </span>
+                <span className="shrink-0 rounded bg-white/5 px-1.5 py-0.5 text-[10px] uppercase text-slate-400">
+                  {rule.action || 'unknown'}
+                </span>
               </div>
-            </div>
-            <div className="flex shrink-0 items-center gap-1.5">
-              <span className="rounded bg-white/5 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">{p.version}</span>
-              <span className={`rounded px-1.5 py-0.5 text-[10px] uppercase ${
-                p.status === 'published' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-yellow-500/10 text-yellow-400'
-              }`}>{p.status}</span>
-            </div>
-          </li>
-        ))}
-      </ul>
+              {rule.description && (
+                <p className="mt-1 text-[10px] text-slate-500">{rule.description}</p>
+              )}
+            </li>
+          ))}
+          {rulePack.rules.length === 0 && (
+            <li className="text-xs text-[hsl(var(--muted))]">This pack has no rules.</li>
+          )}
+        </ul>
+      )}
     </Card>
   );
 }

@@ -35,7 +35,21 @@ export default function EvidenceReferences({ events }: { events: TimelineEvent[]
       title="Evidence References"
       subtitle={`${all.length} items collected`}
       action={
-        <button className="inline-flex items-center gap-1 rounded-md border border-[hsl(var(--border))] px-2 py-1 text-[11px] text-slate-300 hover:bg-white/5">
+        <button
+          onClick={() => {
+            const blob = new Blob([JSON.stringify(all, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `custos-evidence-${Date.now()}.json`;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            URL.revokeObjectURL(url);
+          }}
+          disabled={all.length === 0}
+          className="inline-flex items-center gap-1 rounded-md border border-[hsl(var(--border))] px-2 py-1 text-[11px] text-slate-300 hover:bg-white/5 disabled:opacity-40"
+        >
           <Download size={11} /> Export bundle
         </button>
       }

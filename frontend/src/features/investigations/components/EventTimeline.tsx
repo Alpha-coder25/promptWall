@@ -38,7 +38,7 @@ const TimelineItem = ({ ev, last }: { ev: TimelineEvent; last: boolean }) => {
   const color = stageIconColor[ev.stage];
 
   return (
-    <li className="relative pl-10">
+    <li id={ev.id} className="relative pl-10">
       {/* vertical line */}
       {!last && <span className="absolute left-[15px] top-7 h-full w-px bg-[hsl(var(--border))]" />}
 

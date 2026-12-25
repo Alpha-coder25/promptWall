@@ -3,11 +3,30 @@ export interface KpiMetric {
   label: string;
   value: number;
   unit?: string;
-  trendPct: number;        // + or -
-  trendDir: 'up' | 'down' | 'flat';
-  comparePeriod: string;   // "vs last 24h"
+  trendPct?: number;        // + or -
+  trendDir?: 'up' | 'down' | 'flat';
+  comparePeriod?: string;   // "vs last 24h"
   invertTrend?: boolean;   // for "threats" lower is better
   intent: 'neutral' | 'good' | 'bad' | 'warn';
+}
+
+export interface DashboardCounts {
+  requests: number;
+  allowed: number;
+  sanitized: number;
+  blocked: number;
+  detections: number;
+  threat_requests: number;
+  tool_calls: number;
+  tool_allowed: number;
+  tool_denied: number;
+  tool_needs_approval: number;
+  approvals_total: number;
+  approvals_pending: number;
+  alerts_total: number;
+  alerts_open: number;
+  agents: number;
+  tools: number;
 }
 
 export interface TimelinePoint {
@@ -20,7 +39,6 @@ export interface TimelinePoint {
 export interface CategorySlice {
   name: string;
   value: number;
-  color: string;
 }
 
 export interface RiskBucket {
@@ -29,25 +47,39 @@ export interface RiskBucket {
 }
 
 export interface EnforcementStat {
-  decision: 'Allow' | 'Block' | 'Redact' | 'Escalate' | 'Review';
+  decision: 'Allow' | 'Sanitize' | 'Block';
   count: number;
-  color: string;
 }
 
-export interface AppHealth {
+export interface AgentActivityRow {
   id: string;
   name: string;
-  status: 'healthy' | 'degraded' | 'down';
-  uptime: number;
-  latencyMs: number;
-  errorRate: number;
+  owner: string;
+  environment: string;
+  status: string;
+  toolCalls: number;
+  denied: number;
+  lastActivity: string | null;
 }
 
 export interface SecurityEvent {
   id: string;
+  kind: 'request' | 'tool' | 'approval' | 'alert';
   severity: 'critical' | 'high' | 'medium' | 'low';
   title: string;
-  app: string;
-  time: string;
-  status: 'open' | 'investigating' | 'resolved';
+  detail: string;
+  time: string | null;
+  status: 'open' | 'resolved';
+}
+
+export interface DashboardData {
+  generated_at: string;
+  has_activity: boolean;
+  counts: DashboardCounts;
+  timeline: TimelinePoint[];
+  categories: CategorySlice[];
+  risk_buckets: RiskBucket[];
+  enforcement: EnforcementStat[];
+  agents: AgentActivityRow[];
+  recent_events: SecurityEvent[];
 }

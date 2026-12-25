@@ -1,55 +1,65 @@
 export type TrendPoint = {
-  date: string;          // YYYY-MM-DD
+  date: string;
+  requests: number;
   threats: number;
   blocked: number;
   violations: number;
 };
 
 export type RiskBucket = {
-  bucket: string;        // '0-20' etc
+  bucket: string;
   count: number;
 };
 
 export type ApplicationRisk = {
   id: string;
   name: string;
-  riskScore: number;     // 0-100
-  requests: number;
-  threats: number;
+  environment: string;
+  status: string;
+  total_calls: number;
+  denied: number;
+  risk_score: number;
+  last_activity: string | null;
+};
+
+export type DetectionVolumePoint = {
+  date: string;
+  detections: number;
+  flagged_requests: number;
   blocked: number;
-  trendPct: number;
 };
 
-export type DetectionPerf = {
+export type BlockRatePoint = {
   date: string;
-  precision: number;     // 0-1
-  recall: number;        // 0-1
-  f1: number;            // 0-1
+  requests: number;
+  blocked: number;
+  rate: number | null;
 };
 
-export type FalsePositivePoint = {
-  date: string;
-  rate: number;          // 0-1
-};
-
-export type EnforcementPerf = {
-  decision: 'Allow' | 'Block' | 'Redact' | 'Escalate' | 'Review';
-  total: number;
-  correct: number;
-  accuracy: number;      // 0-1
+export type EnforcementCount = {
+  decision: string;
+  count: number;
 };
 
 export type LatencyPoint = {
-  bucket: string;        // '<100ms' etc
+  bucket: string;
   count: number;
 };
 
 export interface RiskAnalytics {
+  generated_at: string;
+  has_activity: boolean;
+  totals: {
+    requests: number;
+    detections: number;
+    tool_calls: number;
+    agents: number;
+  };
   trends: TrendPoint[];
-  riskDistribution: RiskBucket[];
-  applicationRisk: ApplicationRisk[];
-  detectionPerf: DetectionPerf[];
-  falsePositiveRate: FalsePositivePoint[];
-  enforcementPerf: EnforcementPerf[];
+  detection_volume: DetectionVolumePoint[];
+  block_rate: BlockRatePoint[];
+  risk_distribution: RiskBucket[];
+  application_risk: ApplicationRisk[];
+  enforcement: EnforcementCount[];
   latency: LatencyPoint[];
 }

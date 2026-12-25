@@ -11,19 +11,19 @@ export const trustTheme: Record<
     bg: 'bg-emerald-500/10',
     dot: 'bg-emerald-400',
   },
+  standard: {
+    label: 'Standard',
+    text: 'text-yellow-300',
+    border: 'border-yellow-500/40',
+    bg: 'bg-yellow-500/10',
+    dot: 'bg-yellow-400',
+  },
   untrusted: {
-    label: 'Untrusted',
+    label: 'Untrusted external',
     text: 'text-red-300',
     border: 'border-red-500/40',
     bg: 'bg-red-500/10',
     dot: 'bg-red-400',
-  },
-  external: {
-    label: 'External',
-    text: 'text-purple-300',
-    border: 'border-purple-500/40',
-    bg: 'bg-purple-500/10',
-    dot: 'bg-purple-400',
   },
 };
 
@@ -31,6 +31,6 @@ export const roleAccent: Record<string, string> = {
   system: 'text-cyan-300',
   user: 'text-yellow-300',
   assistant: 'text-slate-300',
-  tool: 'text-sky-300',
-  external: 'text-purple-300',
+  tool_output: 'text-sky-300',
+  retrieved_document: 'text-purple-300',
 };

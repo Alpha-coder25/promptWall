@@ -1,13 +1,13 @@
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend } from 'recharts';
 import Card from '@/components/ui/Card';
-import { timeline } from '@/services/mock/dashboard';
+import type { TimelinePoint } from '@/types/dashboard';
 
-export default function SecurityActivityTimeline() {
+export default function SecurityActivityTimeline({ data }: { data: TimelinePoint[] }) {
   return (
-    <Card title="Security Activity Timeline" subtitle="Last 24 hours">
+    <Card title="Security Activity Timeline" subtitle="Last 24 hours (UTC) - real requests from this project">
       <div className="h-64 w-full">
         <ResponsiveContainer>
-          <AreaChart data={timeline}>
+          <AreaChart data={data}>
             <defs>
               <linearGradient id="req" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="#06b6d4" stopOpacity={0.4} />
@@ -19,8 +19,8 @@ export default function SecurityActivityTimeline() {
               </linearGradient>
             </defs>
             <CartesianGrid stroke="#1e293b" strokeDasharray="3 3" vertical={false} />
-            <XAxis dataKey="time" tick={{ fill: '#64748b', fontSize: 11 }} axisLine={false} tickLine={false} />
-            <YAxis tick={{ fill: '#64748b', fontSize: 11 }} axisLine={false} tickLine={false} />
+            <XAxis dataKey="time" tick={{ fill: '#64748b', fontSize: 11 }} axisLine={false} tickLine={false} interval={3} />
+            <YAxis allowDecimals={false} tick={{ fill: '#64748b', fontSize: 11 }} axisLine={false} tickLine={false} />
             <Tooltip contentStyle={{ background: '#0f172a', border: '1px solid #1e293b', borderRadius: 8, fontSize: 12 }} />
             <Legend wrapperStyle={{ fontSize: 12 }} />
             <Area type="monotone" isAnimationActive={false} dataKey="requests" stroke="#06b6d4" fill="url(#req)" name="Requests" />

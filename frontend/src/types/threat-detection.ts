@@ -1,52 +1,43 @@
 export type Severity = 'low' | 'medium' | 'high' | 'critical';
 
 export interface DetectionOverview {
-  totalDetections: number;
-  uniqueSignatures: number;
-  falsePositiveRate: number;
-  trendPct: number;
-  comparePeriod: string;
+  total_detections: number;
+  unique_signatures: number;
+  flagged_requests: number;
+  blocked_requests: number;
+  trend_pct: number | null;
+  compare_period: string;
 }
 
 export interface ThreatCategoryStat {
   category: string;
   count: number;
   color: string;
-  deltaPct: number;
+  delta_pct: number | null;
 }
 
-export interface DetectionSignal {
+export interface ObservedSignal {
   id: string;
   name: string;
   category: string;
-  status: 'active' | 'disabled' | 'testing';
-  severity: Severity;
-  confidence: number;
-  description: string;
-  pattern: string;
-  enabled: boolean;
-  detections24h: number;
+  detector_version: string;
+  layer: string;
+  count: number;
+  last_seen: string | null;
 }
 
 export interface DetectionRecord {
   id: string;
-  application: string;
-  threatCategory: string;
+  request_id: string;
+  category: string;
+  layer: string;
+  score: number;
   severity: Severity;
-  confidence: number;
-  status: 'open' | 'confirmed' | 'false-positive' | 'resolved';
-  timestamp: string;
-}
-
-export interface FalsePositiveReview {
-  id: string;
-  signalName: string;
-  application: string;
-  detectionId: string;
-  reportedBy: string;
-  reportedAt: string;
-  reason: string;
-  status: 'pending' | 'accepted' | 'rejected';
+  signal?: string | null;
+  preview?: string | null;
+  detector_version: string;
+  decision: 'allow' | 'sanitize' | 'block';
+  created_at: string;
 }
 
 export interface NormalizationStage {
@@ -55,4 +46,23 @@ export interface NormalizationStage {
   value: string;
   changed: boolean;
   notes?: string;
+}
+
+export interface LayerCount {
+  layer: string;
+  count: number;
+}
+
+export interface DetectionData {
+  generated_at: string;
+  has_activity: boolean;
+  overview: DetectionOverview;
+  categories: ThreatCategoryStat[];
+  history: DetectionRecord[];
+  layers: LayerCount[];
+  signals: ObservedSignal[];
+  normalization: {
+    request_id: string | null;
+    stages: NormalizationStage[];
+  };
 }

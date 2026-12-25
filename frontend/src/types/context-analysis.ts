@@ -1,72 +1,68 @@
-export type TrustLevel = 'trusted' | 'untrusted' | 'external';
-export type ContentRole = 'system' | 'user' | 'assistant' | 'tool' | 'external';
-export type ProvenanceSource =
-  | 'system-prompt'
-  | 'rag-knowledge-base'
-  | 'verified-partner-api'
-  | 'user-message'
-  | 'uploaded-document'
-  | 'web-scrape'
-  | 'tool-response'
-  | 'conversation-history';
+export type TrustLevel = 'trusted' | 'standard' | 'untrusted';
+export type RiskLevel = 'critical' | 'high' | 'medium' | 'low';
 
-/** Provenance is REQUIRED before trusting — enforced by type. */
-export interface Provenance {
-  source: ProvenanceSource;
-  sourceId: string;            // e.g. kb_doc_42, partner_id
-  verified: boolean;
-  verifiedBy?: string;         // e.g. "Custos provenance engine"
-  fetchedAt: string;
-  signatureHash?: string;
+export interface ContextDetection {
+  id: string;
+  category: string;
+  layer: string;
+  score: number;
+  signal?: string | null;
+  preview?: string | null;
 }
 
 export interface ContextSegment {
   id: string;
-  role: ContentRole;
+  position: number;
+  role: string;
+  channel: string;
   trust: TrustLevel;
-  label: string;
-  content: string;
-  tokens: number;
-  provenance?: Provenance;     // undefined => NOT trusted
-  riskContribution: number;    // 0-100
-}
-
-export interface ConversationTurn {
-  id: string;
-  turn: number;
-  role: 'user' | 'assistant' | 'system';
-  preview: string;
-  tokens: number;
-  trusted: boolean;
-  riskContribution: number;
-}
-
-export interface ToolInvocation {
-  id: string;
-  toolName: string;
-  args: string;
-  returnedTrust: TrustLevel;
-  latencyMs: number;
-  outcome: 'success' | 'error' | 'blocked';
+  label_source: string;
+  source_id: string | null;
+  flags: string[];
+  content_hash: string;
+  risk_contribution: number;
+  verified: boolean;
+  detections: ContextDetection[];
 }
 
 export interface ContextRiskFactor {
   id: string;
   factor: string;
-  weight: number;              // 0-100
+  weight: number;
+  severity: RiskLevel;
   detail: string;
-  severity: 'critical' | 'high' | 'medium' | 'low';
+  signal?: string | null;
+  preview?: string | null;
+}
+
+export interface ContextToolCall {
+  id: string;
+  tool_name: string;
+  agent: string;
+  args: Record<string, unknown>;
+  decision: 'allow' | 'deny' | 'needs_approval' | 'error';
+  reason: string;
+  matched_rule_ids: string[];
+  created_at: string;
+}
+
+export interface ContextRequestInfo {
+  id: string;
+  decision: 'allow' | 'sanitize' | 'block';
+  final_score: number;
+  inspection_status: string;
+  policy_version: number | null;
+  latency_ms: number;
+  created_at: string;
 }
 
 export interface ContextAnalysis {
-  requestId: string;
-  application: string;
-  agent: string;
-  model: string;
-  overallTrustScore: number;   // 0-100 (100 = fully trusted)
-  overallRisk: 'critical' | 'high' | 'medium' | 'low';
+  generated_at: string;
+  has_activity: boolean;
+  request: ContextRequestInfo | null;
+  overall_trust_score: number;
+  overall_risk: RiskLevel;
   segments: ContextSegment[];
-  conversation: ConversationTurn[];
-  tools: ToolInvocation[];
-  riskFactors: ContextRiskFactor[];
+  risk_factors: ContextRiskFactor[];
+  tools: ContextToolCall[];
 }
