@@ -1,71 +1,43 @@
-import { useMemo, useState } from 'react';
-import { Radio } from 'lucide-react';
-import EventFilters from './components/EventFilters';
-import EventStreamTable from './components/EventStreamTable';
-import EventDetailDrawer from './components/EventDetailDrawer';
-import { useLiveStream } from './hooks/useLiveStream';
-import { makeDetail } from '@/services/mock/live-monitor';
-import type { EnforcementDecision, LiveEvent, LiveEventDetail, ThreatCategory } from '@/types/live-monitor';
+import { RefreshCw } from 'lucide-react';
+import { useFetch } from '@/lib/useFetch';
 
 export default function LiveMonitorPage() {
-  const [paused, setPaused] = useState(false);
-  const { events } = useLiveStream(paused);
-  const [search, setSearch] = useState('');
-  const [decision, setDecision] = useState<EnforcementDecision | 'all'>('all');
-  const [threat, setThreat] = useState<ThreatCategory | 'all'>('all');
-  const [selected, setSelected] = useState<LiveEventDetail | null>(null);
-
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return events.filter((e) => {
-      if (decision !== 'all' && e.decision !== decision) return false;
-      if (threat !== 'all' && e.threatCategory !== threat) return false;
-      if (!q) return true;
-      return (
-        e.id.toLowerCase().includes(q) ||
-        e.application.toLowerCase().includes(q) ||
-        e.agent.toLowerCase().includes(q)
-      );
-    });
-  }, [events, search, decision, threat]);
-
-  const openEvent = (e: LiveEvent) => setSelected(makeDetail(e));
-
+  const { data, loading, error, reload } = useFetch<any>('/admin/events?limit=100');
+  const events = data?.events || [];
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <Radio size={18} className={paused ? 'text-slate-500' : 'animate-pulse text-cyan-400'} />
-            <h1 className="text-xl font-semibold">Live Security Monitor</h1>
-          </div>
-          <p className="text-sm text-[hsl(var(--muted))]">
-            Real-time stream of AI requests and enforcement decisions
-          </p>
-        </div>
-        <div className="flex items-center gap-3 text-xs text-slate-400">
-          <span>Showing <b className="text-slate-200">{filtered.length}</b> events</span>
-          <span className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 ${paused ? 'border-slate-600 text-slate-400' : 'border-cyan-500/30 text-cyan-400'}`}>
-            <span className={`h-1.5 w-1.5 rounded-full ${paused ? 'bg-slate-500' : 'animate-pulse bg-cyan-400'}`} />
-            {paused ? 'Paused' : 'Live'}
-          </span>
-        </div>
+      <div className="flex items-center justify-between">
+        <h1 className="text-xl font-semibold">Live Security Monitor</h1>
+        <button onClick={reload} className="flex items-center gap-1 text-sm text-slate-400 hover:text-white">
+          <RefreshCw size={14} /> Refresh
+        </button>
       </div>
-
-      <EventFilters
-        search={search} onSearch={setSearch}
-        decision={decision} onDecision={setDecision}
-        threat={threat} onThreat={setThreat}
-        paused={paused} onTogglePause={() => setPaused((p) => !p)}
-      />
-
-      <EventStreamTable
-        events={filtered}
-        activeId={selected?.id}
-        onSelect={openEvent}
-      />
-
-      <EventDetailDrawer detail={selected} onClose={() => setSelected(null)} />
+      {loading && <div className="text-slate-400">Loading...</div>}
+      {error && <div className="text-red-400">{error}</div>}
+      <div className="overflow-auto rounded border border-slate-800">
+        <table className="w-full text-xs">
+          <thead className="bg-slate-900 text-slate-400">
+            <tr>
+              <th className="p-2 text-left">Time</th>
+              <th className="p-2 text-left">Decision</th>
+              <th className="p-2 text-left">Score</th>
+              <th className="p-2 text-left">Inspection</th>
+              <th className="p-2 text-left">Latency</th>
+            </tr>
+          </thead>
+          <tbody>
+            {events.map((e: any) => (
+              <tr key={e.id} className="border-t border-slate-800">
+                <td className="p-2">{new Date(e.created_at).toLocaleString()}</td>
+                <td className="p-2">{e.decision}</td>
+                <td className="p-2">{e.final_score}</td>
+                <td className="p-2">{e.inspection_status}</td>
+                <td className="p-2">{e.latency_ms}ms</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

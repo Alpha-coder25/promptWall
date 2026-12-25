@@ -1,60 +1,43 @@
-import { useMemo, useState } from 'react';
-import { FileClock } from 'lucide-react';
-import IntegrityBanner from './components/IntegrityBanner';
-import AuditFilters from './components/AuditFilters';
-import AuditTable from './components/AuditTable';
-import { auditLogs } from '@/services/mock/audit-logs';
-import { exportCsv } from './lib/export';
-import type { AuditAction, AuditDecision, IntegrityStatus } from '@/types/audit-logs';
+import { RefreshCw } from 'lucide-react';
+import { useFetch } from '@/lib/useFetch';
 
 export default function AuditLogsPage() {
-  const [query, setQuery] = useState('');
-  const [decision, setDecision] = useState<AuditDecision | 'all'>('all');
-  const [integrity, setIntegrity] = useState<IntegrityStatus | 'all'>('all');
-  const [action, setAction] = useState<AuditAction | 'all'>('all');
-
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return auditLogs.filter((l) => {
-      if (decision !== 'all' && l.decision !== decision) return false;
-      if (integrity !== 'all' && l.integrity !== integrity) return false;
-      if (action !== 'all' && l.action !== action) return false;
-      if (!q) return true;
-      return (
-        l.id.toLowerCase().includes(q) ||
-        l.actor.toLowerCase().includes(q) ||
-        l.application.toLowerCase().includes(q) ||
-        l.action.toLowerCase().includes(q)
-      );
-    });
-  }, [query, decision, integrity, action]);
-
+  const { data, loading, error, reload } = useFetch<any>('/admin/events?limit=100');
+  const events = data?.events || [];
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <FileClock size={18} className="text-cyan-400" />
-            <h1 className="text-xl font-semibold">Audit Logs</h1>
-          </div>
-          <p className="text-sm text-[hsl(var(--muted))]">
-            Structured, traceable event log with hash-chain integrity verification
-          </p>
-        </div>
+      <div className="flex items-center justify-between">
+        <h1 className="text-xl font-semibold">Audit / Events</h1>
+        <button onClick={reload} className="flex items-center gap-1 text-sm text-slate-400 hover:text-white">
+          <RefreshCw size={14} /> Refresh
+        </button>
       </div>
-
-      <IntegrityBanner logs={auditLogs} />
-
-      <AuditFilters
-        query={query} onQuery={setQuery}
-        decision={decision} onDecision={setDecision}
-        integrity={integrity} onIntegrity={setIntegrity}
-        action={action} onAction={setAction}
-        onExport={() => exportCsv(filtered)}
-        count={filtered.length}
-      />
-
-      <AuditTable logs={filtered} />
+      {loading && <div className="text-slate-400">Loading...</div>}
+      {error && <div className="text-red-400">{error}</div>}
+      <div className="overflow-auto rounded border border-slate-800">
+        <table className="w-full text-xs">
+          <thead className="bg-slate-900 text-slate-400">
+            <tr>
+              <th className="p-2 text-left">Time</th>
+              <th className="p-2 text-left">Decision</th>
+              <th className="p-2 text-left">Score</th>
+              <th className="p-2 text-left">Policy</th>
+              <th className="p-2 text-left">Latency</th>
+            </tr>
+          </thead>
+          <tbody>
+            {events.map((e: any) => (
+              <tr key={e.id} className="border-t border-slate-800">
+                <td className="p-2">{new Date(e.created_at).toLocaleString()}</td>
+                <td className="p-2">{e.decision}</td>
+                <td className="p-2">{e.final_score}</td>
+                <td className="p-2">{e.policy_version}</td>
+                <td className="p-2">{e.latency_ms}ms</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

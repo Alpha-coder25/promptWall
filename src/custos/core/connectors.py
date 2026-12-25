@@ -19,6 +19,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any
 
+import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from custos.core.alerts import raise_alert
@@ -41,6 +42,10 @@ class ConnectorRefused(RuntimeError):
         self.code = code
 
 
+class ConnectorUnavailable(RuntimeError):
+    """The authorization was consumed, but the server did not answer."""
+
+
 @dataclass(frozen=True)
 class Connector:
     """One registered server and its own credential.
@@ -52,6 +57,8 @@ class Connector:
     server_name: str
     credential: str = field(repr=False)
     tools: frozenset[str] = frozenset()
+    url: str | None = None
+    transport: str = "simulated"
 
     def owns(self, tool: str) -> bool:
         if tool in self.tools:
@@ -128,13 +135,56 @@ async def invoke(
         secret=secret,
     )
     await session.commit()
+
+    action_response: dict[str, Any] | None = None
+    if connector.transport == "http":
+        action_response = await _run_http(connector, tool, arguments)
+
     return {
         "executed": True,
         "server": connector.server_name,
         "tool": tool,
         "execution_id": str(execution_id),
         "consumed_at": consumed_at.isoformat(),
+        "action_response": action_response,
     }
 
 
-__all__ = ["Connector", "ConnectorRefused", "find_passthrough", "invoke"]
+async def _run_http(
+    connector: Connector, tool: str, arguments: dict[str, Any]
+) -> dict[str, Any]:
+    """Call a real tool server after the checks pass.
+
+    The server URL is the registered base URL. The bare tool name is appended to
+    `/tools/`. The header carries this server's own credential, never another one.
+    """
+    if not connector.url:
+        raise ConnectorUnavailable("The connector has no server URL.")
+    bare = tool.split(".", 1)[-1]
+    headers = {"X-Server-Token": connector.credential} if connector.credential else {}
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            response = await client.post(
+                f"{connector.url.rstrip('/')}/tools/{bare}",
+                json={"arguments": arguments},
+                headers=headers,
+            )
+    except httpx.HTTPError as exc:
+        raise ConnectorUnavailable(
+            f"The tool server did not answer: {type(exc).__name__}."
+        ) from exc
+    if response.status_code >= 400:
+        raise ConnectorUnavailable(
+            f"The tool server answered {response.status_code}."
+        )
+    body = response.json()
+    return body if isinstance(body, dict) else {"result": body}
+
+
+__all__ = [
+    "Connector",
+    "ConnectorRefused",
+    "ConnectorUnavailable",
+    "find_passthrough",
+    "invoke",
+]

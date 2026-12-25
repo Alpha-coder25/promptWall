@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Custos live demo</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; font: 14px/1.4 system-ui, sans-serif; background: #0b1220; color: #dbe6f5; }
+  header { padding: 16px 24px; border-bottom: 1px solid #1e2b44; display: flex; gap: 16px; align-items: baseline; }
+  h1 { font-size: 18px; margin: 0; }
+  .muted { color: #7d8aa3; }
+  main { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; padding: 16px 24px; }
+  section { background: #111c2f; border: 1px solid #1e2b44; border-radius: 10px; padding: 12px 14px; min-height: 120px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: #8fa6c9; margin: 0 0 10px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  td, th { text-align: left; padding: 4px 6px; border-bottom: 1px solid #1a2740; vertical-align: top; }
+  .allow { color: #63d19b; } .deny, .critical, .high { color: #ff7b7b; }
+  .needs_approval, .medium { color: #ffc86b; } .sanitize { color: #8fc7ff; }
+  #login { max-width: 360px; margin: 80px auto; }
+  input, button { font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid #2a3a58; background: #0e1930; color: inherit; }
+  button { cursor: pointer; background: #1d4ed8; border-color: #1d4ed8; }
+  button.ghost { background: transparent; border-color: #2a3a58; }
+  .row { display: flex; gap: 8px; margin-bottom: 8px; }
+  .row input { flex: 1; }
+  .hidden { display: none; }
+  .error { color: #ff7b7b; min-height: 18px; }
+</style>
+</head>
+<body>
+<div id="login">
+  <h1>Custos live demo</h1>
+  <p class="muted">Sign in with a demo role.</p>
+  <div class="row"><input id="email" placeholder="policy@demo.test" value="policy@demo.test"></div>
+  <div class="row"><input id="password" type="password" placeholder="password" value="custos-demo-password"></div>
+  <div class="row"><button id="signin">Sign in</button></div>
+  <div class="error" id="error"></div>
+</div>
+
+<div id="dash" class="hidden">
+  <header>
+    <h1>Custos live demo</h1>
+    <span class="muted" id="who"></span>
+    <span class="muted" id="updated"></span>
+    <button class="ghost" id="refresh">Refresh</button>
+  </header>
+  <main>
+    <section><h2>Gate decisions</h2><table id="events"></table></section>
+    <section><h2>Approvals</h2><table id="approvals"></table></section>
+    <section><h2>Alerts</h2><table id="alerts"></table></section>
+    <section><h2>Tools</h2><table id="tools"></table></section>
+    <section><h2>Agents</h2><table id="agents"></table></section>
+  </main>
+</div>
+
+<script>
+const api = (path, options = {}) => fetch(path, { credentials: "same-origin", ...options })
+  .then(async (res) => {
+    if (!res.ok) throw new Error(`${path} -> ${res.status}`);
+    return res.json();
+  });
+
+let csrfToken = "";
+const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+}[c]));
+
+const rows = (items, render, empty) => items.length
+  ? items.map(render).join("")
+  : `<tr><td class="muted">${empty}</td></tr>`;
+
+async function refresh() {
+  try {
+    const [events, approvals, alerts, tools, agents] = await Promise.all([
+      api("/admin/events?limit=20"),
+      api("/admin/approvals?limit=20"),
+      api("/admin/alerts?limit=20"),
+      api("/admin/tool-definitions"),
+      api("/admin/agents"),
+    ]);
+    document.querySelector("#events").innerHTML = rows(events.events, (e) =>
+      `<tr><td class="${esc(e.decision)}">${esc(e.decision)}</td><td>${esc(e.inspection_status)}</td>` +
+      `<td class="muted">${esc(new Date(e.created_at).toLocaleTimeString())}</td></tr>`, "No events yet");
+    document.querySelector("#approvals").innerHTML = rows(approvals.approvals, (a) =>
+      `<tr><td>${esc(a.tool_name)}</td><td class="${esc(a.status)}">${esc(a.status)}</td>` +
+      `<td class="muted">${esc(JSON.stringify(a.arguments)).slice(0, 50)}</td>` +
+      (a.status === "pending"
+        ? `<td><button class="ghost" data-approve="${esc(a.id)}" data-hash="${esc(a.args_hash)}">Approve</button></td>`
+        : "<td></td>") + `</tr>`, "No approvals yet");
+    document.querySelector("#alerts").innerHTML = rows(alerts.alerts, (a) =>
+      `<tr><td class="${esc(a.severity)}">${esc(a.severity)}</td><td>${esc(a.type)}</td>` +
+      `<td class="muted">${esc(a.status)}</td>` +
+      (a.status === "open"
+        ? `<td><button class="ghost" data-ack="${esc(a.id)}">Acknowledge</button></td>`
+        : "<td></td>") + `</tr>`, "No alerts yet");
+    document.querySelector("#tools").innerHTML = rows(tools.definitions, (t) =>
+      `<tr><td>${esc(t.name)}</td><td class="${esc(t.status)}">${esc(t.status)}</td></tr>`, "No tools yet");
+    document.querySelector("#agents").innerHTML = rows(agents.agents, (a) =>
+      `<tr><td>${esc(a.name)}</td><td class="muted">${esc(a.status)}</td></tr>`, "No agents yet");
+    document.querySelector("#updated").textContent = `updated ${new Date().toLocaleTimeString()}`;
+  } catch (err) {
+    document.querySelector("#updated").textContent = err.message;
+  }
+}
+
+document.querySelector("#signin").addEventListener("click", async () => {
+  const body = {
+    email: document.querySelector("#email").value.trim(),
+    password: document.querySelector("#password").value,
+  };
+  try {
+    const res = await api("/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    csrfToken = res.csrf_token;
+    document.querySelector("#who").textContent = `${res.user.email} (${res.user.role})`;
+    document.querySelector("#login").classList.add("hidden");
+    document.querySelector("#dash").classList.remove("hidden");
+    refresh();
+    setInterval(refresh, 5000);
+  } catch (err) {
+    document.querySelector("#error").textContent = "Sign in failed. Check the role users exist.";
+  }
+});
+
+document.querySelector("#refresh").addEventListener("click", refresh);
+
+document.addEventListener("click", async (event) => {
+  const approve = event.target.closest("button[data-approve]");
+  if (approve) {
+    try {
+      await api(`/admin/approvals/${approve.dataset.approve}/decide`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken, "Idempotency-Key": `live-${Date.now()}` },
+        body: JSON.stringify({ decision: "approve", args_hash: approve.dataset.hash }),
+      });
+    } catch (err) {
+      alert(err.message);
+    }
+    refresh();
+    return;
+  }
+  const ack = event.target.closest("button[data-ack]");
+  if (ack) {
+    try {
+      await api(`/admin/alerts/${ack.dataset.ack}/acknowledge`, {
+        method: "POST",
+        headers: { "X-CSRF-Token": csrfToken },
+      });
+    } catch (err) {
+      alert(err.message);
+    }
+    refresh();
+  }
+});
+</script>
+</body>
+</html>

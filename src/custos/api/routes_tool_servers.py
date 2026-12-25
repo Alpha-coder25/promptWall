@@ -135,8 +135,11 @@ async def register_tool_server_endpoint(
     request: Request,
     user: Annotated[UserContext, Depends(require_role(*POLICY_ADMIN_ROLES))],
 ) -> JSONResponse:
+    settings = request.app.state.settings
     try:
-        await check_url(payload.url)
+        await check_url(
+            payload.url, allow_private=settings.allow_private_tool_servers
+        )
     except UnsafeTarget as exc:
         return error_response(
             400,
@@ -182,8 +185,11 @@ async def discover_tool_server_endpoint(
             return error_response(
                 404, "Tool server not found.", "not_found", "invalid_request_error"
             )
+        settings = request.app.state.settings
         try:
-            payload = await fetch_json(server.url)
+            payload = await fetch_json(
+                server.url, allow_private=settings.allow_private_tool_servers
+            )
         except UnsafeTarget as exc:
             return error_response(
                 400,

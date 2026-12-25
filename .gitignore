@@ -14,3 +14,9 @@ build/
 .coverage
 htmlcov/
 demo/*.db
+
+demo/.demo-keys.json
+demo/live.db
+demo/services/*.json
+demo/logs/
+demo/console/shot*.mjs

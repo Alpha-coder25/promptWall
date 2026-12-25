@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import text
 
 from custos.api.auth import AuthError, CsrfError, ForbiddenError
@@ -157,6 +157,31 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(alerts_router)
     app.include_router(rules_router)
     app.include_router(tool_servers_router)
+
+    @app.get("/live", include_in_schema=False)
+    async def live_console() -> FileResponse:
+        """A small read-only console for the local live demo."""
+        from pathlib import Path
+
+        return FileResponse(
+            Path(__file__).resolve().parents[2] / "demo" / "console" / "live.html"
+        )
+
+    from fastapi.staticfiles import StaticFiles
+    from pathlib import Path
+
+    dist = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+    if dist.is_dir():
+        app.mount("/assets", StaticFiles(directory=str(dist / "assets")), name="console-assets")
+
+    @app.get("/console", include_in_schema=False)
+    @app.get("/console/{path:path}", include_in_schema=False)
+    async def react_console(path: str = "") -> FileResponse:
+        """Serve the built React console, with an SPA fallback."""
+        candidate = dist / path
+        if path and candidate.is_file():
+            return FileResponse(candidate)
+        return FileResponse(dist / "index.html")
 
     @app.get("/healthz")
     async def healthz(request: Request) -> JSONResponse:

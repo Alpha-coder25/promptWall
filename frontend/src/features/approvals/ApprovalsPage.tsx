@@ -1,74 +1,104 @@
-import { useMemo, useState } from 'react';
-import { CheckSquare } from 'lucide-react';
-import PendingApprovals from './components/PendingApprovals';
-import ApprovalDetail from './components/ApprovalDetail';
-import DecisionHistory from './components/DecisionHistory';
-import { approvals as seed, decisionHistory as seedHistory } from '@/services/mock/approvals';
-import type { ApprovalRequest, DecisionHistoryItem } from '@/types/approvals';
+import { useState } from 'react';
+import { CheckSquare, RefreshCw } from 'lucide-react';
+import { useAuth } from '@/app/providers/AuthContext';
+import { api, getCsrfToken } from '@/lib/api';
+import { useFetch } from '@/lib/useFetch';
 
 export default function ApprovalsPage() {
-  const [items, setItems] = useState<ApprovalRequest[]>(seed);
-  const [history, setHistory] = useState<DecisionHistoryItem[]>(seedHistory);
-  const [activeId, setActiveId] = useState<string>(seed[0].id);
+  const { user } = useAuth();
+  const { data, loading, error, reload } = useFetch<any>('/admin/approvals');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [note, setNote] = useState('');
 
-  const active = useMemo(() => items.find((i) => i.id === activeId)!, [items, activeId]);
-
-  const decide = (id: string, status: 'approved' | 'rejected', note: string) => {
-    const target = items.find((i) => i.id === id);
-    if (!target) return;
-    const at = new Date().toISOString();
-
-    setItems((prev) =>
-      prev.map((i) =>
-        i.id === id
-          ? {
-              ...i,
-              approvalStatus: status,
-              approvedBy: 'you@custos.local',
-              approvedAt: at,
-              decisionNote: note || undefined,
-              // ⚠️ Approval ≠ Execution: approved → queued, rejected → aborted
-              executionStatus: status === 'approved' ? 'queued' : 'aborted',
-            }
-          : i,
-      ),
-    );
-    setHistory((prev) => [
-      {
-        id: `h_${Date.now()}`,
-        approvalId: id,
-        action: status,
-        actor: 'you@custos.local',
-        at,
-        note: note || undefined,
-        executionStatusAtDecision: 'not-started',
-      },
-      ...prev,
-    ]);
+  const decide = async (id: string, decision: 'approve' | 'refuse', argsHash: string) => {
+    setBusy(id);
+    try {
+      await api(`/admin/approvals/${id}/decide`, {
+        method: 'POST',
+        headers: { 'Idempotency-Key': `react-${id}-${Date.now()}` },
+        body: JSON.stringify({ decision, args_hash: argsHash, comment: note || null }),
+      });
+      reload();
+    } catch (e: any) {
+      alert(e.message);
+    } finally {
+      setBusy(null);
+    }
   };
+
+  const approvals = data?.approvals || [];
+  const pending = approvals.filter((a: any) => a.status === 'pending');
 
   return (
     <div className="space-y-4">
-      <div>
+      <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <CheckSquare size={18} className="text-cyan-400" />
           <h1 className="text-xl font-semibold">Approval Center</h1>
         </div>
-        <p className="text-sm text-[hsl(var(--muted))]">
-          Human authorization for sensitive AI actions — approval and execution tracked separately
-        </p>
+        <button onClick={reload} className="flex items-center gap-1 text-sm text-slate-400 hover:text-white">
+          <RefreshCw size={14} /> Refresh
+        </button>
       </div>
-
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[340px_1fr]">
-        <div className="space-y-4">
-          <PendingApprovals items={items} activeId={activeId} onSelect={setActiveId} />
-          <DecisionHistory items={history.slice(0, 6)} />
+      <p className="text-sm text-slate-400">
+        Signed in as {user?.email} ({user?.role}). Approvals are decided by the Approver role.
+      </p>
+      {loading && <div className="text-slate-400">Loading...</div>}
+      {error && <div className="text-red-400">{error}</div>}
+      {pending.length === 0 && !loading && (
+        <div className="rounded-md border border-dashed border-slate-700 p-6 text-center text-xs text-slate-500">
+          No pending approvals
         </div>
-        <ApprovalDetail
-          approval={active}
-          onApprove={(id, note) => decide(id, 'approved', note)}
-          onReject={(id, note) => decide(id, 'rejected', note)}
-        />
+      )}
+      <div className="space-y-3">
+        {pending.map((a: any) => (
+          <div key={a.id} className="rounded-lg border border-slate-800 bg-slate-900 p-4 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="font-mono text-xs text-cyan-400">{a.id}</span>
+              <span className="text-xs text-slate-500">{a.tool_name}</span>
+            </div>
+            <pre className="text-xs text-slate-300 bg-slate-950 p-2 rounded overflow-auto max-h-40">
+              {JSON.stringify(a.arguments, null, 2)}
+            </pre>
+            <div className="text-xs text-slate-500">
+              expires {new Date(a.expires_at).toLocaleString()}
+            </div>
+            <input
+              className="w-full p-2 rounded bg-slate-800 text-sm"
+              placeholder="decision note (optional)"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+            />
+            <div className="flex gap-2">
+              <button
+                disabled={busy === a.id}
+                onClick={() => decide(a.id, 'approve', a.args_hash)}
+                className="px-3 py-1.5 rounded bg-emerald-600 text-sm disabled:opacity-50"
+              >
+                Approve
+              </button>
+              <button
+                disabled={busy === a.id}
+                onClick={() => decide(a.id, 'refuse', a.args_hash)}
+                className="px-3 py-1.5 rounded bg-red-600 text-sm disabled:opacity-50"
+              >
+                Refuse
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+      <h2 className="text-lg font-semibold mt-6">All approvals</h2>
+      <div className="space-y-2">
+        {approvals.map((a: any) => (
+          <div key={a.id} className="rounded border border-slate-800 p-3 text-xs flex justify-between">
+            <span className="font-mono text-cyan-400">{a.id.slice(0, 8)}</span>
+            <span>{a.tool_name}</span>
+            <span className={a.status === 'approved' ? 'text-emerald-400' : a.status === 'refused' ? 'text-red-400' : 'text-yellow-400'}>
+              {a.status}
+            </span>
+          </div>
+        ))}
       </div>
     </div>
   );

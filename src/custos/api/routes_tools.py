@@ -7,6 +7,8 @@ hash and an expired token are all refused.
 
 from __future__ import annotations
 
+import os
+import re
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
@@ -24,12 +26,23 @@ from custos.core.authorizations import (
     consume_authorization,
 )
 from custos.core.bypass import report_execution
-from custos.core.connectors import Connector, ConnectorRefused, invoke
+from custos.core.connectors import (
+    Connector,
+    ConnectorRefused,
+    ConnectorUnavailable,
+    invoke,
+)
 from custos.core.context import ProjectContext
 from custos.core.gate import hash_arguments
 from custos.storage.repositories import get_tool_server_by_name
 
 router = APIRouter(prefix="/v1/tools", tags=["tools"])
+
+
+def _credential(ref: str) -> str:
+    """Read one server credential from the environment by its reference name."""
+    name = "CUSTOS_TOOL_CREDENTIAL_" + re.sub(r"[^A-Z0-9]", "_", ref.upper())
+    return os.environ.get(name, "")
 
 
 @router.post("/consume")
@@ -104,7 +117,13 @@ async def invoke_tool(
                 "server_not_approved",
                 "invalid_request_error",
             )
-        connector = Connector(server_name=server.name, credential=server.credential_ref)
+        settings = request.app.state.settings
+        connector = Connector(
+            server_name=server.name,
+            credential=_credential(server.credential_ref),
+            url=server.url,
+            transport=settings.tool_transport,
+        )
         try:
             result = await invoke(
                 session,
@@ -118,6 +137,8 @@ async def invoke_tool(
             )
         except ConnectorRefused as exc:
             return error_response(403, str(exc), exc.code, "invalid_request_error")
+        except ConnectorUnavailable as exc:
+            return error_response(502, str(exc), "server_error", "server_error")
         except AuthorizationInvalid:
             return error_response(
                 401,

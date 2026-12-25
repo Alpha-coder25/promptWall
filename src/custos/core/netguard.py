@@ -71,8 +71,16 @@ async def _system_resolver(host: str, port: int) -> list[str]:
     return addresses
 
 
-async def check_url(url: str, *, resolver: Resolver | None = None) -> list[str]:
-    """Return the resolved addresses. Raise `UnsafeTarget` when the URL is refused."""
+async def check_url(
+    url: str,
+    *,
+    resolver: Resolver | None = None,
+    allow_private: bool = False,
+) -> list[str]:
+    """Return the resolved addresses. Raise `UnsafeTarget` when the URL is refused.
+
+    `allow_private` is for a local demo only. It skips the global-address check.
+    """
     parsed = urlsplit(url)
     if parsed.scheme not in {"http", "https"}:
         raise UnsafeTarget("unsafe_scheme", f"Scheme {parsed.scheme or '(none)'!r} is not allowed.")
@@ -99,7 +107,7 @@ async def check_url(url: str, *, resolver: Resolver | None = None) -> list[str]:
         addresses = await (resolver or _system_resolver)(lowered, port)
 
     for address in addresses:
-        if not _is_public(address):
+        if not allow_private and not _is_public(address):
             raise UnsafeTarget(
                 "blocked_address",
                 f"Host {host!r} resolves to a non-public address.",
@@ -113,9 +121,10 @@ async def fetch_json(
     resolver: Resolver | None = None,
     client: httpx.AsyncClient | None = None,
     max_redirects: int = MAX_REDIRECTS,
+    allow_private: bool = False,
 ) -> Any:
     """Fetch JSON with the target checks applied to the URL and every redirect."""
-    await check_url(url, resolver=resolver)
+    await check_url(url, resolver=resolver, allow_private=allow_private)
     owns_client = client is None
     http = client or httpx.AsyncClient(timeout=FETCH_TIMEOUT_SECONDS, follow_redirects=False)
     try:
@@ -127,7 +136,7 @@ async def fetch_json(
                 if not location:
                     raise UnsafeTarget("bad_redirect", "A redirect had no target.")
                 current = str(httpx.URL(current).join(location))
-                await check_url(current, resolver=resolver)
+                await check_url(current, resolver=resolver, allow_private=allow_private)
                 continue
             if response.status_code >= 400:
                 raise UnsafeTarget(

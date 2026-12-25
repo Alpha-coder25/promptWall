@@ -8,8 +8,21 @@ import EnforcementDecisionStats from './components/EnforcementDecisionStats';
 import ApplicationHealth from './components/ApplicationHealth';
 import RecentSecurityEvents from './components/RecentSecurityEvents';
 import { kpis } from '@/services/mock/dashboard';
+import { useFetch } from '@/lib/useFetch';
 
 export default function DashboardPage() {
+  const { data: approvals } = useFetch<any>('/admin/approvals');
+  const { data: alerts } = useFetch<any>('/admin/alerts');
+  const { data: events } = useFetch<any>('/admin/events?limit=1');
+  const { data: agents } = useFetch<any>('/admin/agents');
+  const { data: tools } = useFetch<any>('/admin/tool-definitions');
+  const live = [
+    { label: 'Approvals', value: approvals?.approvals?.length ?? 0 },
+    { label: 'Alerts', value: alerts?.alerts?.length ?? 0 },
+    { label: 'Events', value: events?.count ?? 0 },
+    { label: 'Agents', value: agents?.agents?.length ?? 0 },
+    { label: 'Tools', value: tools?.definitions?.length ?? 0 },
+  ];
   return (
     <div className="space-y-6">
       {/* Page header */}
@@ -24,6 +37,16 @@ export default function DashboardPage() {
           <Button variant="outline" icon={<RefreshCw size={14} />}>Refresh</Button>
           <Button icon={<Download size={14} />}>Export</Button>
         </div>
+      </div>
+
+      {/* Live counts */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+        {live.map((k) => (
+          <div key={k.label} className="rounded-lg border border-cyan-500/30 bg-cyan-500/5 p-3">
+            <div className="text-xs text-cyan-400">{k.label} (live)</div>
+            <div className="text-2xl font-semibold">{k.value}</div>
+          </div>
+        ))}
       </div>
 
       {/* KPI grid */}

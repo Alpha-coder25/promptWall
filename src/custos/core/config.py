@@ -51,6 +51,11 @@ class Settings(BaseSettings):
     alert_webhook_retry_seconds: float = Field(default=0.5, ge=0)
     alert_dispatch_interval_seconds: float = Field(default=15.0, gt=0)
 
+    # Tool transport. `simulated` opens no connection. `http` calls the server URL.
+    tool_transport: str = "simulated"
+    # Dev demo only. It lets discovery reach a local tool server.
+    allow_private_tool_servers: bool = False
+
     config_dir: Path = Field(default_factory=_default_config_dir)
     auto_create_schema: bool = False
 

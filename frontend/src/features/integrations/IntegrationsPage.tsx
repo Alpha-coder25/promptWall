@@ -1,34 +1,28 @@
-import { Plug } from 'lucide-react';
-import OpenAIEndpoints from './components/OpenAIEndpoints';
-import LLMProviders from './components/LLMProviders';
-import MCPIntegrations from './components/MCPIntegrations';
-import Webhooks from './components/Webhooks';
-import IntegrationHealth from './components/IntegrationHealth';
-import { integrations } from '@/services/mock/integrations';
+import { RefreshCw } from 'lucide-react';
+import { useFetch } from '@/lib/useFetch';
 
 export default function IntegrationsPage() {
+  const { data, loading, error, reload } = useFetch<any>('/admin/tool-servers');
+  const servers = data?.servers || [];
   return (
     <div className="space-y-4">
-      <div>
-        <div className="flex items-center gap-2">
-          <Plug size={18} className="text-cyan-400" />
-          <h1 className="text-xl font-semibold">Integrations</h1>
-        </div>
-        <p className="text-sm text-[hsl(var(--muted))]">
-          Provider configuration, MCP servers, webhooks, and connectivity
-        </p>
+      <div className="flex items-center justify-between">
+        <h1 className="text-xl font-semibold">Integrations</h1>
+        <button onClick={reload} className="flex items-center gap-1 text-sm text-slate-400 hover:text-white">
+          <RefreshCw size={14} /> Refresh
+        </button>
       </div>
-
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <OpenAIEndpoints endpoints={integrations.openaiEndpoints} />
-        <IntegrationHealth data={integrations} />
-      </div>
-
-      <LLMProviders providers={integrations.llmProviders} />
-
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <MCPIntegrations items={integrations.mcp} />
-        <Webhooks items={integrations.webhooks} />
+      {loading && <div className="text-slate-400">Loading...</div>}
+      {error && <div className="text-red-400">{error}</div>}
+      <div className="space-y-2">
+        {servers.map((s: any) => (
+          <div key={s.id} className="rounded border border-slate-800 p-3 text-xs flex justify-between">
+            <span className="font-mono text-cyan-400">{s.name}</span>
+            <span>{s.transport}</span>
+            <span className="text-slate-500">{s.base_url}</span>
+          </div>
+        ))}
+        {servers.length === 0 && <div className="text-slate-500 text-xs">No tool servers.</div>}
       </div>
     </div>
   );
